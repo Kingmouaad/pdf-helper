@@ -18,12 +18,13 @@ describe("lemmatizer & selection classification", () => {
     expect(classifySelection("eventual consistency")).toBe("phrase");
   });
 
-  it("lemmatizes English inflections accurately", () => {
-    expect(lemmatizeWord("propagating")).toBe("propagate");
-    expect(lemmatizeWord("replicated")).toBe("replicate");
-    expect(lemmatizeWord("matrices")).toBe("matrix");
-    expect(lemmatizeWord("retries")).toBe("retry");
-    expect(lemmatizeWord("better")).toBe("good");
+  it("lemmatizes English inflections accurately", async () => {
+    expect(await lemmatizeWord("propagating")).toBe("propagate");
+    expect(await lemmatizeWord("replicated")).toBe("replicate");
+    expect(await lemmatizeWord("matrices")).toBe("matrix");
+    expect(await lemmatizeWord("retries")).toBe("retry");
+    expect(await lemmatizeWord("better")).toBe("good");
+    expect(await lemmatizeWord("Eventual Consistency")).toBe("eventual consistency"); // phrases skip the lexicon
   });
 });
 

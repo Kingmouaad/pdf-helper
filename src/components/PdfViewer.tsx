@@ -222,12 +222,20 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
     [totalPages]
   );
 
+  const selectionSeqRef = useRef(0);
   const handleSelectionCapture = useCallback(() => {
     // Wait a tick so browser selection finalizes on mouseup/dblclick
     requestAnimationFrame(() => {
-      const sel = window.getSelection();
-      const ctx = extractSelectionFromWindow(sel, fileName, filePath);
-      onTextSelected(ctx);
+      const seq = ++selectionSeqRef.current;
+      void extractSelectionFromWindow(
+        window.getSelection(),
+        fileName,
+        filePath
+      ).then((ctx) => {
+        // Extraction is async (lazy lemmatizer): drop results superseded by a newer
+        // selection or a deselect, so a stale popup can't appear.
+        if (seq === selectionSeqRef.current) onTextSelected(ctx);
+      });
     });
   }, [fileName, filePath, onTextSelected]);
 

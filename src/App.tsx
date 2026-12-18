@@ -26,6 +26,7 @@ import { Toolbar } from "./components/Toolbar";
 import { VocabularyDrawer } from "./components/VocabularyDrawer";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { initPreferredVoice, prefetchKokoroModel } from "./audio/kokoroTts";
+import { loadLemmatizer } from "./pdf/lemmatizer";
 
 interface ActiveDocument {
   docKey: string;
@@ -209,10 +210,15 @@ export const App: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     initPreferredVoice();
-    // Warm the TTS model when the UI is idle, not while the first book is loading.
-    const idleHandle = window.requestIdleCallback(prefetchKokoroModel, {
-      timeout: 5000,
-    });
+    // Warm heavy, rarely-needed-at-launch assets when the UI is idle, not while the first
+    // book is loading: the lemmatizer lexicon (own chunk) and the TTS model.
+    const idleHandle = window.requestIdleCallback(
+      () => {
+        void loadLemmatizer();
+        prefetchKokoroModel();
+      },
+      { timeout: 5000 }
+    );
 
     const init = async () => {
       try {

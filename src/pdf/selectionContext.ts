@@ -203,11 +203,12 @@ function buildTextLayerMap(
   };
 }
 
-export function extractSelectionFromWindow(
+/** All DOM reads happen synchronously before the (lazy-loaded) lemmatizer is awaited. */
+export async function extractSelectionFromWindow(
   selection: Selection | null,
   documentTitle: string,
   documentPath: string
-): SelectionContext | null {
+): Promise<SelectionContext | null> {
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
     return null;
   }
@@ -252,7 +253,7 @@ export function extractSelectionFromWindow(
 
   const kind = classifySelection(normalizedText);
   const lemma =
-    kind === "word" ? lemmatizeWord(normalizedText) : normalizedText.toLowerCase();
+    kind === "word" ? await lemmatizeWord(normalizedText) : normalizedText.toLowerCase();
 
   return {
     selectedText: normalizedText,

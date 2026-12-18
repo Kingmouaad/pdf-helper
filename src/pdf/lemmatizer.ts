@@ -1,5 +1,19 @@
-import winkLemmatizer from "wink-lemmatizer";
 import type { SelectionKind } from "../shared/types";
+
+type Wink = typeof import("wink-lemmatizer");
+let winkPromise: Promise<Wink> | null = null;
+
+/**
+ * The English lexicon behind wink-lemmatizer is ~1.7 MB minified and costs ~145 ms of
+ * main-thread time to evaluate, so it lives in its own chunk, loaded on first use
+ * (or warmed at idle by the app) instead of at startup.
+ */
+export function loadLemmatizer(): Promise<Wink> {
+  winkPromise ??= import("wink-lemmatizer").then(
+    (mod) => (mod as unknown as { default?: Wink }).default ?? mod
+  );
+  return winkPromise;
+}
 
 /**
  * Clean up selected PDF text (collapse whitespace, join soft-hyphen line breaks, trim punctuation).
@@ -27,7 +41,7 @@ export function classifySelection(normalized: string): SelectionKind {
  * Lemmatize a single English word to its base dictionary form (e.g. "propagating" -> "propagate").
  * Phrases are returned lowercased with whitespace normalized.
  */
-export function lemmatizeWord(rawWord: string): string {
+export async function lemmatizeWord(rawWord: string): Promise<string> {
   const clean = normalizeSelectionText(rawWord).toLowerCase();
   if (!clean || clean.includes(" ")) {
     return clean;
@@ -36,9 +50,17 @@ export function lemmatizeWord(rawWord: string): string {
   // Strip possessive 's / ’s before lemmatizing
   const base = clean.replace(/['’]s$/, "");
 
-  const verbForm = winkLemmatizer.verb(base);
-  const nounForm = winkLemmatizer.noun(base);
-  const adjForm = winkLemmatizer.adjective(base);
+  let wink: Wink;
+  try {
+    wink = await loadLemmatizer();
+  } catch {
+    winkPromise = null; // let the next selection retry; meanwhile fall back to the surface form
+    return base;
+  }
+
+  const verbForm = wink.verb(base);
+  const nounForm = wink.noun(base);
+  const adjForm = wink.adjective(base);
 
   // Prefer verb for -ing / -ed inflections when wink-lemmatizer recognizes a verb change
   if (/(?:ing|ed)$/.test(base) && verbForm !== base) {
