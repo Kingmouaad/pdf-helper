@@ -3,6 +3,7 @@ import {
   clampPage,
   clampZoom,
   computeFitWidthScale,
+  findActivePage,
   findActivePageFromRects,
 } from "../src/pdf/viewerUtils";
 
@@ -30,5 +31,30 @@ describe("viewerUtils", () => {
     expect(findActivePageFromRects(pages, 0, 800)).toBe(1);
     expect(findActivePageFromRects(pages, 900, 800)).toBe(2);
     expect(findActivePageFromRects(pages, 1900, 800)).toBe(3);
+  });
+
+  it("binary search matches the full scan with only O(log n) layout reads", () => {
+    const total = 1000;
+    const rects = Array.from({ length: total }, (_, i) => ({
+      pageNumber: i + 1,
+      top: i * 1016, // 1000px page + 16px gap
+      height: 1000,
+    }));
+    let reads = 0;
+    const rectOf = (n: number) => {
+      reads++;
+      return rects[n - 1] ?? null;
+    };
+
+    // Includes positions inside pages, inside gaps, and past both ends.
+    for (const top of [-500, 0, 1, 1005, 1010, 123_456, 507_000, 1_015_999, 5_000_000]) {
+      expect(findActivePage(total, rectOf, top, 800)).toBe(
+        findActivePageFromRects(rects, top, 800)
+      );
+    }
+
+    reads = 0;
+    findActivePage(total, rectOf, 400_000, 800);
+    expect(reads).toBeLessThanOrEqual(14); // ~log2(1000) + neighbours, not 1000
   });
 });

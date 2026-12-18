@@ -5,7 +5,7 @@ import { extractSelectionFromWindow } from "../pdf/selectionContext";
 import {
   clampPage,
   computeFitWidthScale,
-  findActivePageFromRects,
+  findActivePage,
   type PageRectSummary,
 } from "../pdf/viewerUtils";
 import { PdfPage } from "./PdfPage";
@@ -157,10 +157,23 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
     return () => observer.disconnect();
   }, [docKey, totalPages, zoomScale]);
 
-  // Scroll listener to keep currentPage synced as the user reads
+  // Scroll listener to keep currentPage synced as the user reads.
+  // Reads the latest page/callback through refs so it binds once, not on every page turn.
+  const currentPageRef = useRef(currentPage);
+  const onPageChangeRef = useRef(onPageChange);
+  currentPageRef.current = currentPage;
+  onPageChangeRef.current = onPageChange;
+
   useEffect(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
+
+    const rectOf = (pageNumber: number): PageRectSummary | null => {
+      const el = pageElementsRef.current.get(pageNumber);
+      return el
+        ? { pageNumber, top: el.offsetTop, height: el.offsetHeight }
+        : null;
+    };
 
     let rafPending = false;
     const handleScroll = () => {
@@ -175,29 +188,21 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
         if (performance.now() < programmaticScrollUntilRef.current) {
           return;
         }
-        const summaries: PageRectSummary[] = [];
-        for (const [pageNumber, el] of pageElementsRef.current.entries()) {
-          summaries.push({
-            pageNumber,
-            top: el.offsetTop,
-            height: el.offsetHeight,
-          });
-        }
-        summaries.sort((a, b) => a.pageNumber - b.pageNumber);
-        const active = findActivePageFromRects(
-          summaries,
+        const active = findActivePage(
+          totalPages,
+          rectOf,
           container.scrollTop,
           container.clientHeight
         );
-        if (active !== currentPage) {
-          onPageChange(active);
+        if (active !== currentPageRef.current) {
+          onPageChangeRef.current(active);
         }
       });
     };
 
     container.addEventListener("scroll", handleScroll, { passive: true });
     return () => container.removeEventListener("scroll", handleScroll);
-  }, [currentPage, onPageChange]);
+  }, [totalPages]);
 
   const activePages = useMemo(() => {
     const set = new Set(visibleSet);

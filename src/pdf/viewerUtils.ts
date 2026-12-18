@@ -71,6 +71,33 @@ export function findActivePageFromRects(
   return bestPage;
 }
 
+/**
+ * Same result as findActivePageFromRects over every page, but binary-searches
+ * the page under the reading line first, so it needs O(log n) layout reads
+ * instead of one per page. Pages must be stacked in document order.
+ */
+export function findActivePage(
+  totalPages: number,
+  rectOf: (pageNumber: number) => PageRectSummary | null,
+  viewportTop: number,
+  viewportHeight: number
+): number {
+  const anchorY = viewportTop + viewportHeight * 0.3;
+  let lo = 1;
+  let hi = Math.max(1, totalPages);
+  // Last page whose top edge is at or above the reading line.
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    const rect = rectOf(mid);
+    if (rect && rect.top <= anchorY) lo = mid;
+    else hi = mid - 1;
+  }
+  const nearby = [rectOf(lo), lo < totalPages ? rectOf(lo + 1) : null].filter(
+    (r): r is PageRectSummary => r !== null
+  );
+  return findActivePageFromRects(nearby, viewportTop, viewportHeight);
+}
+
 export interface OutlineNode {
   title: string;
   pageNumber: number | null;
