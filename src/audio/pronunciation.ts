@@ -116,8 +116,11 @@ export async function playPronunciation(
     if (generation !== speakGeneration) return "unavailable";
     await playBlob(blob, generation);
     return "kokoro";
-  } catch {
-    // Fall through to dictionary audio / browser TTS
+  } catch (err) {
+    // A newer pronunciation took over (stopPronunciation paused us): not a failure, don't fall back.
+    if (generation !== speakGeneration) return "unavailable";
+    // Fall through to dictionary audio / browser TTS, but don't hide why.
+    console.warn("Kokoro playback failed, falling back:", err);
   }
 
   if (audioUrl) {
