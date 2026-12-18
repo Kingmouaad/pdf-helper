@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import type { ProviderSummary, ZoomMode } from "../shared/types";
 import { clampPage, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from "../pdf/viewerUtils";
+import { Icon } from "./Icon";
 
 interface ToolbarProps {
   fileName: string | null;
@@ -78,8 +79,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           className="btn btn-primary"
           onClick={onOpenPdf}
           title="Open a local PDF file (Ctrl+O)"
+          aria-label="Open PDF"
         >
-          Open PDF
+          <Icon name="open" />
+          <span className="btn-label">Open PDF</span>
         </button>
 
         {fileName && (
@@ -89,8 +92,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
               className="btn btn-ghost"
               onClick={onCloseBook}
               title="Back to library"
+              aria-label="Library"
             >
-              Library
+              <Icon name="library" />
+              <span className="btn-label">Library</span>
             </button>
             {hasOutline && (
               <button
@@ -98,8 +103,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 className={`btn btn-ghost ${outlineOpen ? "is-active" : ""}`}
                 onClick={onToggleOutline}
                 title="Toggle table of contents"
+                aria-label="Contents"
+                aria-pressed={outlineOpen}
               >
-                Contents
+                <Icon name="list" />
+                <span className="btn-label">Contents</span>
               </button>
             )}
             <span className="doc-title" title={fileName}>
@@ -119,7 +127,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             title="Previous page"
             aria-label="Previous page"
           >
-            ‹
+            <Icon name="prev" />
           </button>
 
           <div className="page-jump">
@@ -144,7 +152,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             title="Next page"
             aria-label="Next page"
           >
-            ›
+            <Icon name="next" />
           </button>
 
           <div className="toolbar-divider" />
@@ -154,10 +162,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             className="btn btn-icon"
             disabled={zoomScale <= MIN_ZOOM}
             onClick={() => onSetCustomZoom(zoomScale - ZOOM_STEP)}
-            title="Zoom out"
+            title="Zoom out (Ctrl+−)"
             aria-label="Zoom out"
           >
-            −
+            <Icon name="minus" />
           </button>
           <span className="zoom-readout">{zoomPercent}%</span>
           <button
@@ -165,10 +173,10 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             className="btn btn-icon"
             disabled={zoomScale >= MAX_ZOOM}
             onClick={() => onSetCustomZoom(zoomScale + ZOOM_STEP)}
-            title="Zoom in"
+            title="Zoom in (Ctrl+=)"
             aria-label="Zoom in"
           >
-            +
+            <Icon name="plus" />
           </button>
           <button
             type="button"
@@ -178,9 +186,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 ? () => onSetCustomZoom(1.0)
                 : onSetFitWidth
             }
-            title="Fit page width"
+            title="Fit page width (Ctrl+0)"
+            aria-pressed={zoomMode === "fit-width"}
           >
-            Fit
+            <Icon name="fit" />
+            <span className="btn-label">Fit</span>
           </button>
         </div>
       )}
@@ -191,16 +201,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           className="btn btn-ghost"
           onClick={onOpenAISettings}
           title="Configure AI providers & target language"
+          aria-label="AI settings"
         >
           {activeProvider ? (
-            <span className="inline-row" style={{ gap: "6px" }}>
+            <>
               <span
                 className={`dot-indicator ${activeProvider.kind === "local" ? "dot-local" : "dot-cloud"}`}
               />
-              <span>{activeProvider.kind === "local" ? "Local" : "Cloud"} AI</span>
-            </span>
+              <span className="btn-label">
+                {activeProvider.kind === "local" ? "Local" : "Cloud"} AI
+              </span>
+            </>
           ) : (
-            "AI Settings"
+            <span>AI Settings</span>
           )}
         </button>
 
@@ -209,8 +222,12 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             type="button"
             className={`btn btn-ghost ${rightPanel === "ask-ai" ? "is-active" : ""}`}
             onClick={() => onToggleRightPanel("ask-ai")}
+            title="Ask AI about this book"
+            aria-label="Ask AI"
+            aria-pressed={rightPanel === "ask-ai"}
           >
-            Ask AI
+            <Icon name="sparkles" />
+            <span className="btn-label">Ask AI</span>
           </button>
         )}
 
@@ -218,10 +235,30 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           type="button"
           className={`btn btn-ghost ${rightPanel === "vocab" ? "is-active" : ""}`}
           onClick={() => onToggleRightPanel("vocab")}
+          title="Saved vocabulary"
+          aria-label="Vocabulary"
+          aria-pressed={rightPanel === "vocab"}
         >
-          Vocabulary
+          <Icon name="bookmark" />
+          <span className="btn-label">Vocabulary</span>
         </button>
       </div>
+
+      {fileName && totalPages > 0 && (
+        <div
+          className="reading-progress"
+          role="progressbar"
+          aria-label="Reading progress"
+          aria-valuemin={1}
+          aria-valuemax={totalPages}
+          aria-valuenow={currentPage}
+        >
+          <div
+            className="reading-progress-fill"
+            style={{ transform: `scaleX(${currentPage / totalPages})` }}
+          />
+        </div>
+      )}
     </header>
   );
 };
