@@ -1,0 +1,322 @@
+import type { KokoroVoiceId, TtsStatusSnapshot } from "./voices";
+
+export type {
+  KokoroVoiceId,
+  TtsStatusSnapshot,
+  VoiceOption,
+} from "./voices";
+
+export type ZoomMode = "custom" | "fit-width";
+
+export interface DocumentReadingState {
+  filePath: string;
+  fileName: string;
+  lastPage: number;
+  totalPages?: number;
+  zoomMode: ZoomMode;
+  zoomScale: number;
+  lastOpenedAt: string; // ISO timestamp
+}
+
+export interface ReadingState {
+  lastOpenedFilePath: string | null;
+  documents: Record<string, DocumentReadingState>;
+}
+
+export interface OpenedPdf {
+  filePath: string;
+  fileName: string;
+  data: Uint8Array;
+  savedState: DocumentReadingState | null;
+}
+
+/* ---------- Milestone 2: Selection & Lemmatization ---------- */
+
+export type SelectionKind = "word" | "phrase";
+
+export interface SelectionContext {
+  selectedText: string;
+  normalizedText: string;
+  lemma: string;
+  kind: SelectionKind;
+  sentence: string;
+  paragraph: string;
+  pageNumber: number;
+  documentTitle: string;
+  documentPath: string;
+  anchorRect: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
+}
+
+/* ---------- Milestone 3: Dictionary ---------- */
+
+export interface DictionaryDefinition {
+  definition: string;
+  example?: string;
+}
+
+export interface DictionaryMeaning {
+  partOfSpeech: string;
+  definitions: DictionaryDefinition[];
+}
+
+export interface DictionaryEntry {
+  word: string;
+  ipa?: string;
+  audioUrl?: string;
+  meanings: DictionaryMeaning[];
+}
+
+export interface DictionaryProvider {
+  lookup(word: string): Promise<DictionaryEntry | null>;
+}
+
+export interface WikipediaTranslateResult {
+  translation?: string;
+  wikiTitle?: string;
+  wikiTranslatedTitle?: string;
+  wikiExtract?: string;
+  wikiUrl?: string;
+}
+
+/* ---------- Milestone 4 & 5: AI Providers & Chat ---------- */
+
+export interface ProviderConfig {
+  id: string;
+  label: string;
+  type: "openai-compatible" | "lm-studio-v1";
+  kind: "local" | "cloud";
+  baseUrl: string;
+  model: string;
+  apiKeyRef?: string; // key lives in OS-encrypted storage, never in this config
+}
+
+export interface ProviderSummary extends ProviderConfig {
+  hasApiKey: boolean;
+}
+
+export interface ProviderPreset {
+  presetId: string;
+  label: string;
+  type: "openai-compatible" | "lm-studio-v1";
+  kind: "local" | "cloud";
+  baseUrl: string;
+  defaultModel: string;
+  requiresKey: boolean;
+  note: string;
+}
+
+export interface LocalModelInfo {
+  key: string;
+  displayName: string;
+  loaded: boolean;
+  paramsString?: string;
+}
+
+export interface ExplainRequest {
+  selection: string;
+  sentence: string;
+  paragraph: string;
+  pageNumber: number;
+  documentTitle: string;
+  targetLanguage: string; // e.g. "ar"
+}
+
+export interface ContextExplanation {
+  lemma: string;
+  partOfSpeech: string;
+  meaningInContext: string;
+  simpleExplanation: string;
+  otherCommonMeanings: string[];
+  example: string;
+  translation: string; // in targetLanguage, the sense that fits this context
+}
+
+export interface ExplainResult {
+  explanation: ContextExplanation;
+  providerId: string;
+  providerLabel: string;
+  providerKind: "local" | "cloud";
+  fromCache: boolean;
+  fallbackUsed: boolean;
+}
+
+export interface ExplainStreamEvent {
+  requestId: string;
+  chunk: string;
+  accumulated: string;
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ChatRequest {
+  messages: ChatMessage[];
+  pageContext: string;
+  selection?: string;
+}
+
+export interface ChatStreamEvent {
+  requestId: string;
+  chunk?: string;
+  done?: boolean;
+  error?: string;
+  providerLabel?: string;
+  providerKind?: "local" | "cloud";
+  fallbackUsed?: boolean;
+}
+
+export interface AIProvider {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: "local" | "cloud";
+  explainInContext(req: ExplainRequest, signal?: AbortSignal): Promise<ContextExplanation>;
+  chat(req: ChatRequest, signal?: AbortSignal): AsyncIterable<string>;
+  testConnection(): Promise<{ ok: boolean; error?: string }>;
+}
+
+export interface AppSettings {
+  targetLanguage: string; // ISO or readable language code, default "ar"
+  activeProviderId: string | null;
+  fallbackOrder: string[];
+}
+
+export interface AIStateSnapshot {
+  settings: AppSettings;
+  providers: ProviderSummary[];
+}
+
+/* ---------- Milestone 6: Vocabulary Repository ---------- */
+
+export interface SavedWord {
+  id: string;
+  word: string; // lemma
+  selectedText: string; // exactly what was selected
+  partOfSpeech?: string;
+  ipa?: string;
+  definition?: string; // from the dictionary
+  meaningInContext?: string;
+  translation?: string; // editable by the user
+  translationLang: string; // e.g. "ar"
+  translatedBy?: string; // provider label
+  contextSentence: string;
+  documentTitle: string;
+  documentPath?: string;
+  pageNumber: number;
+  savedAt: string; // ISO date
+}
+
+export interface WordFilter {
+  documentTitle?: string;
+  from?: string;
+  to?: string;
+  query?: string;
+}
+
+export interface WordRepository {
+  save(w: SavedWord): Promise<void>;
+  update(id: string, patch: Partial<SavedWord>): Promise<void>;
+  list(filter?: WordFilter): Promise<SavedWord[]>;
+  delete(id: string): Promise<void>;
+}
+
+/* ---------- Milestone 7: Export ---------- */
+
+export interface ExportOptions {
+  format: "pdf" | "csv";
+  scope: "all" | "document" | "dateRange" | "selected";
+  sortBy: "alphabetical" | "dateSaved" | "pageNumber";
+  layout?: "table" | "cards";
+  documentTitle?: string;
+  from?: string;
+  to?: string;
+  selectedIds?: string[];
+  include: {
+    ipa: boolean;
+    definition: boolean;
+    contextSentence: boolean;
+    pageNumber: boolean;
+  };
+}
+
+export interface ExportResult {
+  filePath: string | null;
+  exportedCount: number;
+}
+
+/* ---------- Preload IPC Bridge ---------- */
+
+export interface SaveProviderInput {
+  id?: string;
+  label: string;
+  type?: "openai-compatible" | "lm-studio-v1";
+  kind: "local" | "cloud";
+  baseUrl: string;
+  model: string;
+  apiKey?: string; // empty string clears; undefined keeps existing when editing
+}
+
+export interface PdfReaderAPI {
+  // Milestone 1: PDF & reading state
+  openPdfDialog: () => Promise<OpenedPdf | null>;
+  openPdfPath: (filePath: string) => Promise<OpenedPdf | null>;
+  getReadingState: () => Promise<ReadingState>;
+  saveDocumentState: (state: DocumentReadingState) => Promise<void>;
+  removeRecentDocument: (filePath: string) => Promise<ReadingState>;
+  getPathForFile: (file: File) => string;
+  onMenuOpenPdf: (callback: () => void) => () => void;
+
+  // Milestone 3: Dictionary & Wikipedia Translator
+  lookupDictionary: (word: string) => Promise<DictionaryEntry | null>;
+  lookupWikipediaAndTranslate: (
+    text: string,
+    targetLang: string
+  ) => Promise<WikipediaTranslateResult | null>;
+
+  // Milestone 4: AI Providers & Explain
+  getAIState: () => Promise<AIStateSnapshot>;
+  saveProvider: (input: SaveProviderInput) => Promise<AIStateSnapshot>;
+  deleteProvider: (id: string) => Promise<AIStateSnapshot>;
+  setActiveProvider: (id: string | null) => Promise<AIStateSnapshot>;
+  setFallbackOrder: (order: string[]) => Promise<AIStateSnapshot>;
+  setTargetLanguage: (lang: string) => Promise<AIStateSnapshot>;
+  testProvider: (id: string) => Promise<{ ok: boolean; error?: string }>;
+  listLocalModels: (baseUrl: string) => Promise<LocalModelInfo[]>;
+  explainInContext: (
+    requestId: string,
+    req: ExplainRequest,
+    lemmaHint?: string
+  ) => Promise<ExplainResult>;
+  cancelAIRequest: (requestId: string) => Promise<void>;
+  onExplainStream: (callback: (event: ExplainStreamEvent) => void) => () => void;
+
+  // Milestone 5: Ask AI Chat
+  startChat: (requestId: string, req: ChatRequest) => Promise<void>;
+  onChatStream: (callback: (event: ChatStreamEvent) => void) => () => void;
+
+  // Milestone 6: Vocabulary SQLite Repository
+  saveWord: (word: SavedWord) => Promise<void>;
+  updateWord: (id: string, patch: Partial<SavedWord>) => Promise<void>;
+  listWords: (filter?: WordFilter) => Promise<SavedWord[]>;
+  deleteWord: (id: string) => Promise<void>;
+
+  // Milestone 7: Export
+  exportWords: (options: ExportOptions) => Promise<ExportResult>;
+
+  // Local Kokoro TTS (main-process model)
+  getTtsStatus: () => Promise<TtsStatusSnapshot>;
+  setTtsVoice: (voice: KokoroVoiceId) => Promise<TtsStatusSnapshot>;
+  prefetchTts: () => Promise<TtsStatusSnapshot>;
+  synthesizeSpeech: (
+    text: string,
+    voice?: KokoroVoiceId
+  ) => Promise<{ wav: Uint8Array; voice: KokoroVoiceId }>;
+}
