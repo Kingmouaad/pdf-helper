@@ -44,9 +44,12 @@ npm run dev      # Vite dev server + Electron with hot reload
 | `npm run dev` | Starts Vite on `:5173`, compiles the Electron main process, then launches Electron in dev mode. |
 | `npm run build` | Typechecks the renderer, builds it with Vite, and compiles the Electron main process. |
 | `npm start` | `build` and then launches the production build in Electron. |
+| `npm run pack` | `build`, then packages an unpacked Windows app into `release/win-unpacked/` (run `PDF Vocabulary Reader.exe`). Quick way to test the real desktop build. |
+| `npm run dist` | `build`, then creates the Windows installer (NSIS) in `release/`. |
 | `npm test` | Runs the Vitest suite (`tests/`). |
 
-> The project does not ship an installer/packager configuration yet. See [Next steps](#next-steps).
+The installer is unsigned and uses the default Electron icon, so Windows SmartScreen will warn on first run.
+Planned work is tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Using the app
 
@@ -149,6 +152,7 @@ Everything is stored in Electron's per-user data folder (`%APPDATA%/pdf-vocab-re
 | `ai-providers.json` | Provider configuration (no secrets) |
 | `ai-secrets.json` | API keys, encrypted with the OS keychain |
 | `explain-cache.json` | Cached AI explanations, keyed by lemma + sentence |
+| `tts-models/` | Kokoro voice model (~80 MB), downloaded on first use. Packaged app only; in dev it lives in `node_modules`. |
 
 ## Performance notes
 
@@ -182,7 +186,7 @@ Electron 41 · React 19 · TypeScript 6 · Vite 8 · Vitest 4 · pdf.js (`pdfjs-
 
 ## Next steps
 
-- Add an installer pipeline (for example `electron-builder`) and an application icon.
+- Add an application icon, code signing and auto-update.
 - Add a `LICENSE` file (`package.json` declares ISC).
 - Add continuous integration to run `npm run build` and `npm test` on every push.
 
