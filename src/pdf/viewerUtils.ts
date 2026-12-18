@@ -1,0 +1,124 @@
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import { CSS_UNITS } from "./pdfWorker";
+
+export const MIN_ZOOM = 0.5;
+export const MAX_ZOOM = 3.0;
+export const ZOOM_STEP = 0.15;
+
+export function clampPage(page: number, totalPages: number): number {
+  if (!Number.isFinite(page) || totalPages < 1) {
+    return 1;
+  }
+  return Math.max(1, Math.min(Math.floor(page), totalPages));
+}
+
+export function clampZoom(scale: number): number {
+  if (!Number.isFinite(scale)) {
+    return 1.0;
+  }
+  return Math.round(Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale)) * 100) / 100;
+}
+
+export function computeFitWidthScale(
+  containerWidth: number,
+  pagePointWidth: number,
+  horizontalPadding = 64
+): number {
+  if (containerWidth <= horizontalPadding || pagePointWidth <= 0) {
+    return 1.0;
+  }
+  const availableCssWidth = containerWidth - horizontalPadding;
+  const rawScale = availableCssWidth / (pagePointWidth * CSS_UNITS);
+  return clampZoom(rawScale);
+}
+
+export interface PageRectSummary {
+  pageNumber: number;
+  top: number;
+  height: number;
+}
+
+/**
+ * Determine which page is currently most prominent in the scroll viewport.
+ * Uses a reading line at 30% from the top of the viewport so advancing feels natural.
+ */
+export function findActivePageFromRects(
+  pages: PageRectSummary[],
+  viewportTop: number,
+  viewportHeight: number
+): number {
+  if (pages.length === 0) {
+    return 1;
+  }
+
+  const anchorY = viewportTop + viewportHeight * 0.3;
+  let bestPage = pages[0].pageNumber;
+  let bestDistance = Number.POSITIVE_INFINITY;
+
+  for (const page of pages) {
+    const bottom = page.top + page.height;
+    if (anchorY >= page.top && anchorY <= bottom) {
+      return page.pageNumber;
+    }
+    const distance =
+      anchorY < page.top ? page.top - anchorY : anchorY - bottom;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestPage = page.pageNumber;
+    }
+  }
+
+  return bestPage;
+}
+
+export interface OutlineNode {
+  title: string;
+  pageNumber: number | null;
+  items: OutlineNode[];
+}
+
+type RawOutlineItem = {
+  title: string;
+  dest: string | unknown[] | null;
+  items: RawOutlineItem[];
+};
+
+export async function resolveOutline(
+  pdfDoc: PDFDocumentProxy
+): Promise<OutlineNode[]> {
+  const rawOutline = (await pdfDoc.getOutline()) as RawOutlineItem[] | null;
+  if (!rawOutline || rawOutline.length === 0) {
+    return [];
+  }
+
+  const resolveDestPage = async (
+    dest: string | unknown[] | null
+  ): Promise<number | null> => {
+    try {
+      let resolved = dest;
+      if (typeof dest === "string") {
+        resolved = await pdfDoc.getDestination(dest);
+      }
+      if (Array.isArray(resolved) && resolved[0]) {
+        const ref = resolved[0] as Parameters<PDFDocumentProxy["getPageIndex"]>[0];
+        const index = await pdfDoc.getPageIndex(ref);
+        return index + 1;
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  };
+
+  const mapItems = async (items: RawOutlineItem[]): Promise<OutlineNode[]> => {
+    return Promise.all(
+      items.map(async (item) => ({
+        title: item.title || "Untitled section",
+        pageNumber: await resolveDestPage(item.dest),
+        items: item.items?.length ? await mapItems(item.items) : [],
+      }))
+    );
+  };
+
+  return mapItems(rawOutline);
+}
