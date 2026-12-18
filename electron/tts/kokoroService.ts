@@ -1,4 +1,8 @@
 import type { KokoroTTS } from "kokoro-js";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import {
   DEFAULT_VOICE,
   isKokoroVoiceId,
@@ -7,6 +11,48 @@ import {
 } from "../../src/shared/voices";
 
 const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
+const MODEL_FILE = "model_quantized.onnx";
+const MODEL_URL = `https://huggingface.co/${MODEL_ID}/resolve/main/onnx/${MODEL_FILE}`;
+const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
+
+/**
+ * Make sure the ~90 MB model is fully on disk before transformers.js sees it.
+ * transformers.js writes straight to the final path and treats any existing file as a
+ * finished cache hit, so an interrupted download (app closed, network lost) leaves a
+ * truncated model that fails to load on every later launch. Here the file only appears
+ * under its real name once it is complete and its size matches the server's.
+ */
+export async function ensureModelFile(file: string): Promise<void> {
+  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
+  let expected: number | undefined;
+  try {
+    const head = await fetch(MODEL_URL, { method: "HEAD", signal });
+    const length = Number(head.headers.get("content-length"));
+    if (head.ok && length > 0) expected = length;
+  } catch {
+    // Offline: an existing file is trusted below, otherwise the download fails with a clear error.
+  }
+
+  const size = fs.existsSync(file) ? fs.statSync(file).size : -1;
+  if (size > 0 && (expected === undefined || size === expected)) return;
+
+  const part = `${file}.part`;
+  await fs.promises.mkdir(path.dirname(file), { recursive: true });
+  try {
+    const res = await fetch(MODEL_URL, { signal });
+    if (!res.ok || !res.body) {
+      throw new Error(`Voice model download failed (HTTP ${res.status}).`);
+    }
+    await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(part));
+    if (expected !== undefined && fs.statSync(part).size !== expected) {
+      throw new Error("Voice model download was incomplete.");
+    }
+    await fs.promises.rename(part, file);
+  } catch (err) {
+    await fs.promises.rm(part, { force: true });
+    throw err;
+  }
+}
 
 /**
  * Runs Kokoro in the Electron main process (Node CPU backend).
@@ -19,6 +65,9 @@ export class KokoroService {
   private status: TtsStatusSnapshot["status"] = "idle";
   private error: string | null = null;
   private voice: KokoroVoiceId = DEFAULT_VOICE;
+
+  /** modelCacheDir: where the ~80 MB model is stored. Required when packaged (the default lives inside the read-only asar). */
+  constructor(private readonly modelCacheDir?: string) {}
 
   getSnapshot(): TtsStatusSnapshot {
     return {
@@ -44,6 +93,12 @@ export class KokoroService {
 
     this.loadPromise = (async () => {
       try {
+        // kokoro-js resolves the same transformers.js instance, so this env applies to its downloads.
+        const { env } = await import("@huggingface/transformers");
+        if (this.modelCacheDir) env.cacheDir = this.modelCacheDir;
+        await ensureModelFile(
+          path.join(env.cacheDir, MODEL_ID, "onnx", MODEL_FILE)
+        );
         const { KokoroTTS } = await import("kokoro-js");
         const tts = await KokoroTTS.from_pretrained(MODEL_ID, {
           dtype: "q8",

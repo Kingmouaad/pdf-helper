@@ -357,7 +357,9 @@ void app.whenReady().then(() => {
   );
   wordRepository = new SqliteWordRepository(userDataDir);
   pdfExporter = new PdfExporter(wordRepository);
-  kokoroService = new KokoroService(); // model loads lazily; the renderer warms it when idle
+  kokoroService = new KokoroService(
+    app.isPackaged ? path.join(userDataDir, "tts-models") : undefined
+  ); // model loads lazily; the renderer warms it when idle
 
   registerIpcHandlers();
   buildAppMenu();
