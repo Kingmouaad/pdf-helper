@@ -357,8 +357,7 @@ void app.whenReady().then(() => {
   );
   wordRepository = new SqliteWordRepository(userDataDir);
   pdfExporter = new PdfExporter(wordRepository);
-  kokoroService = new KokoroService();
-  kokoroService.prefetch();
+  kokoroService = new KokoroService(); // model loads lazily; the renderer warms it when idle
 
   registerIpcHandlers();
   buildAppMenu();

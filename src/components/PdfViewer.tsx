@@ -26,7 +26,9 @@ interface PdfViewerProps {
   onTextSelected: (ctx: SelectionContext | null) => void;
 }
 
-export const PdfViewer: React.FC<PdfViewerProps> = ({
+// Memoized: App re-renders for unrelated state (popup, panels, recents) and every
+// re-render would otherwise rebuild one element per page of the book.
+export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
   docKey,
   fileName,
   filePath,
@@ -276,4 +278,6 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
       </div>
     </div>
   );
-};
+});
+
+PdfViewer.displayName = "PdfViewer";

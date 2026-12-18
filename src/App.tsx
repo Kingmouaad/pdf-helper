@@ -209,7 +209,10 @@ export const App: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     initPreferredVoice();
-    prefetchKokoroModel();
+    // Warm the TTS model when the UI is idle, not while the first book is loading.
+    const idleHandle = window.requestIdleCallback(prefetchKokoroModel, {
+      timeout: 5000,
+    });
 
     const init = async () => {
       try {
@@ -241,6 +244,7 @@ export const App: React.FC = () => {
 
     return () => {
       cancelled = true;
+      window.cancelIdleCallback(idleHandle);
     };
   }, [loadOpenedPdf]);
 

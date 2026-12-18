@@ -35,12 +35,6 @@ export class KokoroService {
     return this.getSnapshot();
   }
 
-  prefetch(): void {
-    void this.ensureModel().catch(() => {
-      // error stored on snapshot
-    });
-  }
-
   async ensureModel(): Promise<KokoroTTS> {
     if (this.tts) return this.tts;
     if (this.loadPromise) return this.loadPromise;
