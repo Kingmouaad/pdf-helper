@@ -1,0 +1,16 @@
+# dependencies & build output
+node_modules/
+dist/
+dist-electron/
+
+# env / secrets
+.env
+.env.*
+
+# logs, OS & editor noise
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+coverage/

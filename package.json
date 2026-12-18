@@ -1,0 +1,37 @@
+{
+  "name": "pdf-vocab-reader",
+  "version": "0.1.0",
+  "description": "Desktop PDF reader for technical English books with vocabulary building",
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && npm run build:electron && electron . --dev\"",
+    "build:electron": "tsc -p tsconfig.electron.json",
+    "build": "tsc -p tsconfig.json --noEmit && vite build && npm run build:electron",
+    "start": "npm run build && electron .",
+    "test": "vitest run tests"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@fontsource/noto-naskh-arabic": "^5.3.1",
+    "kokoro-js": "^1.2.1",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "wink-lemmatizer": "^3.0.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.14",
+    "@vitejs/plugin-react": "^6.0.1",
+    "concurrently": "^9.2.1",
+    "electron": "^41.2.1",
+    "typescript": "^6.0.2",
+    "vite": "^8.0.8",
+    "vitest": "^4.1.4",
+    "wait-on": "^9.0.4"
+  }
+}
