@@ -148,6 +148,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
             return;
           }
           if (!cancelled) {
+            console.error(`Failed to render page ${pageNumber}`, err);
             setRenderStatus("idle");
           }
         }
