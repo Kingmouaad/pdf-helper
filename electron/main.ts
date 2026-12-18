@@ -1,0 +1,384 @@
+import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
+import * as fs from "node:fs/promises";
+import * as path from "node:path";
+import type {
+  ChatRequest,
+  DocumentReadingState,
+  ExplainRequest,
+  ExportOptions,
+  OpenedPdf,
+  SaveProviderInput,
+  SavedWord,
+  WordFilter,
+} from "../src/shared/types";
+import { ProviderRegistry } from "./ai/providerRegistry";
+import { ElectronSafeSecretStore } from "./ai/secretStore";
+import { FreeDictionaryProvider } from "./dictionary/freeDictionaryProvider";
+import { WikipediaTranslatorProvider } from "./dictionary/wikipediaProvider";
+import { PdfExporter } from "./export/exporter";
+import { ReadingStateStore } from "./stateStore";
+import { KokoroService } from "./tts/kokoroService";
+import { SqliteWordRepository } from "./vocab/sqliteWordRepository";
+
+let mainWindow: BrowserWindow | null = null;
+let stateStore: ReadingStateStore;
+let dictionaryProvider: FreeDictionaryProvider;
+let wikipediaProvider: WikipediaTranslatorProvider;
+let providerRegistry: ProviderRegistry;
+let wordRepository: SqliteWordRepository;
+let pdfExporter: PdfExporter;
+let kokoroService: KokoroService;
+
+const activeAbortControllers = new Map<string, AbortController>();
+
+async function readPdfFile(filePath: string): Promise<OpenedPdf | null> {
+  if (!filePath || path.extname(filePath).toLowerCase() !== ".pdf") {
+    return null;
+  }
+
+  try {
+    const buffer = await fs.readFile(filePath);
+    const state = await stateStore.load();
+    return {
+      filePath,
+      fileName: path.basename(filePath),
+      data: new Uint8Array(buffer),
+      savedState: state.documents[filePath] ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildAppMenu(): void {
+  const isMac = process.platform === "darwin";
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: "File",
+      submenu: [
+        {
+          label: "Open PDF...",
+          accelerator: "CmdOrCtrl+O",
+          click: () => {
+            mainWindow?.webContents.send("menu:open-pdf");
+          },
+        },
+        { type: "separator" },
+        isMac ? { role: "close" } : { role: "quit" },
+      ],
+    },
+    {
+      label: "Edit",
+      submenu: [{ role: "copy" }, { role: "paste" }, { role: "selectAll" }],
+    },
+    {
+      label: "View",
+      submenu: [
+        { role: "reload" },
+        { role: "toggleDevTools" },
+        { type: "separator" },
+        { role: "togglefullscreen" },
+      ],
+    },
+  ];
+
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 880,
+    minWidth: 860,
+    minHeight: 620,
+    title: "PDF Vocabulary Reader",
+    backgroundColor: "#14161a",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+
+  const isDev = process.argv.includes("--dev");
+  if (isDev) {
+    void mainWindow.loadURL("http://localhost:5173");
+  } else {
+    void mainWindow.loadFile(path.join(__dirname, "../../dist/index.html"));
+  }
+
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+  });
+}
+
+function registerIpcHandlers(): void {
+  /* ---- Milestone 1: PDF & Reading State ---- */
+  ipcMain.handle("pdf:open-dialog", async () => {
+    const options: Electron.OpenDialogOptions = {
+      title: "Open PDF Book",
+      properties: ["openFile"],
+      filters: [{ name: "PDF Documents", extensions: ["pdf"] }],
+    };
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options);
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+    return readPdfFile(result.filePaths[0]);
+  });
+
+  ipcMain.handle("pdf:open-path", async (_event, filePath: string) => {
+    if (typeof filePath !== "string") return null;
+    return readPdfFile(filePath);
+  });
+
+  ipcMain.handle("state:get", async () => stateStore.load());
+
+  ipcMain.handle(
+    "state:save-document",
+    async (_event, docState: DocumentReadingState) => {
+      if (!docState || typeof docState.filePath !== "string") return;
+      await stateStore.saveDocument(docState);
+    }
+  );
+
+  ipcMain.handle(
+    "state:remove-document",
+    async (_event, filePath: string) => {
+      if (typeof filePath !== "string") return stateStore.load();
+      return stateStore.removeDocument(filePath);
+    }
+  );
+
+  /* ---- Milestone 3: Dictionary & Wikipedia Translator ---- */
+  ipcMain.handle("dict:lookup", async (_event, word: string) => {
+    if (typeof word !== "string") return null;
+    return dictionaryProvider.lookup(word);
+  });
+
+  ipcMain.handle(
+    "wiki:translate",
+    async (_event, text: string, targetLang: string) => {
+      if (typeof text !== "string") return null;
+      return wikipediaProvider.lookup(
+        text,
+        typeof targetLang === "string" ? targetLang : "ar"
+      );
+    }
+  );
+
+  /* ---- Milestone 4 & 5: AI Providers, Explain & Chat ---- */
+  ipcMain.handle("ai:get-state", async () => providerRegistry.getSnapshot());
+
+  ipcMain.handle("ai:save-provider", async (_event, input: SaveProviderInput) =>
+    providerRegistry.saveProvider(input)
+  );
+
+  ipcMain.handle("ai:delete-provider", async (_event, id: string) =>
+    providerRegistry.deleteProvider(id)
+  );
+
+  ipcMain.handle("ai:set-active-provider", async (_event, id: string | null) =>
+    providerRegistry.setActiveProvider(id)
+  );
+
+  ipcMain.handle("ai:set-fallback-order", async (_event, order: string[]) =>
+    providerRegistry.setFallbackOrder(order)
+  );
+
+  ipcMain.handle("ai:set-target-language", async (_event, lang: string) =>
+    providerRegistry.setTargetLanguage(lang)
+  );
+
+  ipcMain.handle("ai:test-provider", async (_event, id: string) =>
+    providerRegistry.testProvider(id)
+  );
+
+  ipcMain.handle("ai:list-local-models", async (_event, baseUrl: string) =>
+    providerRegistry.listLocalModels(baseUrl)
+  );
+
+  ipcMain.handle(
+    "ai:explain",
+    async (
+      event,
+      requestId: string,
+      req: ExplainRequest,
+      lemmaHint?: string
+    ) => {
+      const controller = new AbortController();
+      activeAbortControllers.set(requestId, controller);
+      try {
+        return await providerRegistry.explainInContext(
+          req,
+          lemmaHint || req.selection,
+          controller.signal,
+          (chunk, accumulated) => {
+            if (!event.sender.isDestroyed()) {
+              event.sender.send("ai:explain-stream", {
+                requestId,
+                chunk,
+                accumulated,
+              });
+            }
+          }
+        );
+      } finally {
+        activeAbortControllers.delete(requestId);
+      }
+    }
+  );
+
+  ipcMain.handle("ai:cancel", async (_event, requestId: string) => {
+    const controller = activeAbortControllers.get(requestId);
+    if (controller) {
+      controller.abort();
+      activeAbortControllers.delete(requestId);
+    }
+  });
+
+  ipcMain.handle(
+    "ai:chat-start",
+    async (event, requestId: string, req: ChatRequest) => {
+      const controller = new AbortController();
+      activeAbortControllers.set(requestId, controller);
+
+      void (async () => {
+        try {
+          for await (const part of providerRegistry.streamChat(
+            req,
+            controller.signal
+          )) {
+            if (event.sender.isDestroyed()) break;
+            event.sender.send("ai:chat-stream", {
+              requestId,
+              chunk: part.chunk,
+              providerLabel: part.providerLabel,
+              providerKind: part.providerKind,
+              fallbackUsed: part.fallbackUsed,
+            });
+          }
+          if (!event.sender.isDestroyed()) {
+            event.sender.send("ai:chat-stream", {
+              requestId,
+              done: true,
+            });
+          }
+        } catch (err) {
+          if (!event.sender.isDestroyed()) {
+            const isAbort =
+              err instanceof DOMException && err.name === "AbortError";
+            event.sender.send("ai:chat-stream", {
+              requestId,
+              done: true,
+              error: isAbort
+                ? undefined
+                : err instanceof Error
+                  ? err.message
+                  : "Chat request failed",
+            });
+          }
+        } finally {
+          activeAbortControllers.delete(requestId);
+        }
+      })();
+    }
+  );
+
+  /* ---- Milestone 6: Vocabulary SQLite Repository ---- */
+  ipcMain.handle("vocab:save", async (_event, word: SavedWord) => {
+    await wordRepository.save(word);
+  });
+
+  ipcMain.handle(
+    "vocab:update",
+    async (_event, id: string, patch: Partial<SavedWord>) => {
+      await wordRepository.update(id, patch);
+    }
+  );
+
+  ipcMain.handle("vocab:list", async (_event, filter?: WordFilter) =>
+    wordRepository.list(filter)
+  );
+
+  ipcMain.handle("vocab:delete", async (_event, id: string) => {
+    await wordRepository.delete(id);
+  });
+
+  /* ---- Milestone 7: Export ---- */
+  ipcMain.handle("vocab:export", async (_event, options: ExportOptions) =>
+    pdfExporter.export(options, mainWindow)
+  );
+
+  /* ---- Local Kokoro TTS (main process) ---- */
+  ipcMain.handle("tts:status", async () => kokoroService.getSnapshot());
+
+  ipcMain.handle("tts:set-voice", async (_event, voice: string) =>
+    kokoroService.setVoice(typeof voice === "string" ? voice : "")
+  );
+
+  ipcMain.handle("tts:prefetch", async () => {
+    try {
+      await kokoroService.ensureModel();
+    } catch {
+      // snapshot carries error
+    }
+    return kokoroService.getSnapshot();
+  });
+
+  ipcMain.handle(
+    "tts:synthesize",
+    async (_event, text: string, voice?: string) => {
+      if (typeof text !== "string" || !text.trim()) {
+        throw new Error("Nothing to speak.");
+      }
+      return kokoroService.synthesize(
+        text,
+        typeof voice === "string" ? voice : undefined
+      );
+    }
+  );
+}
+
+void app.whenReady().then(() => {
+  const userDataDir = app.getPath("userData");
+  stateStore = new ReadingStateStore(userDataDir);
+  dictionaryProvider = new FreeDictionaryProvider();
+  wikipediaProvider = new WikipediaTranslatorProvider();
+  providerRegistry = new ProviderRegistry(
+    userDataDir,
+    new ElectronSafeSecretStore(userDataDir)
+  );
+  wordRepository = new SqliteWordRepository(userDataDir);
+  pdfExporter = new PdfExporter(wordRepository);
+  kokoroService = new KokoroService();
+  kokoroService.prefetch();
+
+  registerIpcHandlers();
+  buildAppMenu();
+  createWindow();
+
+  app.on("activate", () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      createWindow();
+    }
+  });
+});
+
+app.on("before-quit", () => {
+  for (const controller of activeAbortControllers.values()) {
+    controller.abort();
+  }
+  activeAbortControllers.clear();
+  wordRepository?.close();
+});
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
+});
