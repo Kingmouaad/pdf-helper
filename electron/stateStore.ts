@@ -72,58 +72,66 @@ export function removeDocumentFromState(
 
 export class ReadingStateStore {
   private readonly filePath: string;
-  private writeQueue: Promise<void> = Promise.resolve();
+  private writeQueue: Promise<unknown> = Promise.resolve();
+  // This class is the only writer, so memory stays in sync with disk after the first read.
+  private cache: ReadingState | null = null;
 
   constructor(userDataDir: string, fileName = "reading-state.json") {
     this.filePath = path.join(userDataDir, fileName);
   }
 
   async load(): Promise<ReadingState> {
+    if (this.cache) return this.cache;
+
+    let state = createEmptyState();
+    let cacheable = true;
     try {
       const raw = await fs.readFile(this.filePath, "utf8");
       const parsed = JSON.parse(raw) as Partial<ReadingState>;
-      if (!parsed || typeof parsed !== "object" || !parsed.documents) {
-        return createEmptyState();
+      if (parsed && typeof parsed === "object" && parsed.documents) {
+        state = {
+          lastOpenedFilePath:
+            typeof parsed.lastOpenedFilePath === "string"
+              ? parsed.lastOpenedFilePath
+              : null,
+          documents: parsed.documents,
+        };
       }
-      return {
-        lastOpenedFilePath:
-          typeof parsed.lastOpenedFilePath === "string"
-            ? parsed.lastOpenedFilePath
-            : null,
-        documents: parsed.documents,
-      };
-    } catch {
-      return createEmptyState();
+    } catch (err) {
+      // Only a missing file is a trustworthy "empty"; don't pin a transient read error.
+      cacheable = (err as NodeJS.ErrnoException).code === "ENOENT";
     }
+    if (cacheable) this.cache = state;
+    return state;
   }
 
-  async saveDocument(docState: DocumentReadingState): Promise<ReadingState> {
-    let updated = createEmptyState();
-    this.writeQueue = this.writeQueue.then(async () => {
-      const current = await this.load();
-      updated = upsertDocumentInState(current, docState);
-      await this.writeAtomic(updated);
-    });
-    await this.writeQueue;
-    return updated;
+  saveDocument(docState: DocumentReadingState): Promise<ReadingState> {
+    return this.enqueue((current) => upsertDocumentInState(current, docState));
   }
 
-  async removeDocument(filePath: string): Promise<ReadingState> {
-    let updated = createEmptyState();
-    this.writeQueue = this.writeQueue.then(async () => {
-      const current = await this.load();
-      updated = removeDocumentFromState(current, filePath);
-      await this.writeAtomic(updated);
+  removeDocument(filePath: string): Promise<ReadingState> {
+    return this.enqueue((current) => removeDocumentFromState(current, filePath));
+  }
+
+  /** Serialize read-modify-write cycles; a failed write rejects its caller but not the queue. */
+  private enqueue(
+    update: (current: ReadingState) => ReadingState
+  ): Promise<ReadingState> {
+    const run = this.writeQueue.then(async () => {
+      const next = update(await this.load());
+      await this.writeAtomic(next);
+      this.cache = next;
+      return next;
     });
-    await this.writeQueue;
-    return updated;
+    this.writeQueue = run.catch(() => undefined);
+    return run;
   }
 
   private async writeAtomic(state: ReadingState): Promise<void> {
     const dir = path.dirname(this.filePath);
     await fs.mkdir(dir, { recursive: true });
     const tmpPath = `${this.filePath}.tmp`;
-    await fs.writeFile(tmpPath, JSON.stringify(state, null, 2), "utf8");
+    await fs.writeFile(tmpPath, JSON.stringify(state), "utf8");
     await fs.rename(tmpPath, this.filePath);
   }
 }

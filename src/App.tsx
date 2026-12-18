@@ -112,8 +112,7 @@ export const App: React.FC = () => {
       lastOpenedAt: new Date().toISOString(),
     };
 
-    await window.pdfReaderAPI.saveDocumentState(payload);
-    const updated = await window.pdfReaderAPI.getReadingState();
+    const updated = await window.pdfReaderAPI.saveDocumentState(payload);
     setRecentDocuments(sortRecentDocuments(updated));
   }, []);
 

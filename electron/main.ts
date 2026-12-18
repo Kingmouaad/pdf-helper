@@ -141,8 +141,10 @@ function registerIpcHandlers(): void {
   ipcMain.handle(
     "state:save-document",
     async (_event, docState: DocumentReadingState) => {
-      if (!docState || typeof docState.filePath !== "string") return;
-      await stateStore.saveDocument(docState);
+      if (!docState || typeof docState.filePath !== "string") {
+        return stateStore.load();
+      }
+      return stateStore.saveDocument(docState);
     }
   );
 

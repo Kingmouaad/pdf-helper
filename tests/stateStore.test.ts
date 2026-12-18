@@ -102,4 +102,29 @@ describe("ReadingStateStore", () => {
     expect(state.documents["C:\\books\\a.pdf"]?.lastPage).toBe(5);
     expect(state.documents["C:\\books\\b.pdf"]?.lastPage).toBe(12);
   });
+
+  it("returns the updated state and keeps saving after a failed write", async () => {
+    const dir = await makeTempDir();
+    const store = new ReadingStateStore(dir);
+    const doc = (name: string, lastPage: number) => ({
+      filePath: `C:\\books\\${name}.pdf`,
+      fileName: `${name}.pdf`,
+      lastPage,
+      totalPages: 100,
+      zoomMode: "custom" as const,
+      zoomScale: 1,
+      lastOpenedAt: "2026-12-08T10:00:00.000Z",
+    });
+
+    // A directory squatting on the temp-file path makes the write fail.
+    const blocker = path.join(dir, "reading-state.json.tmp");
+    await fs.mkdir(blocker);
+    await expect(store.saveDocument(doc("a", 3))).rejects.toThrow();
+    await fs.rmdir(blocker);
+
+    const saved = await store.saveDocument(doc("b", 9));
+    expect(Object.keys(saved.documents)).toEqual(["C:\\books\\b.pdf"]);
+    expect(await store.load()).toEqual(saved);
+    expect(await new ReadingStateStore(dir).load()).toEqual(saved); // really on disk
+  });
 });

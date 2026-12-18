@@ -269,7 +269,8 @@ export interface PdfReaderAPI {
   openPdfDialog: () => Promise<OpenedPdf | null>;
   openPdfPath: (filePath: string) => Promise<OpenedPdf | null>;
   getReadingState: () => Promise<ReadingState>;
-  saveDocumentState: (state: DocumentReadingState) => Promise<void>;
+  /** Persists one book's position and returns the full updated state. */
+  saveDocumentState: (state: DocumentReadingState) => Promise<ReadingState>;
   removeRecentDocument: (filePath: string) => Promise<ReadingState>;
   getPathForFile: (file: File) => string;
   onMenuOpenPdf: (callback: () => void) => () => void;
