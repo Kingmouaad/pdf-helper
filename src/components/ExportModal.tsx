@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useEscapeKey } from "../hooks/useEscapeKey";
 import type { ExportOptions, ExportResult } from "../shared/types";
 
 interface ExportModalProps {
@@ -14,6 +15,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   selectedIds,
   onClose,
 }) => {
+  useEscapeKey(onClose);
   const [format, setFormat] = useState<"pdf" | "csv">("pdf");
   const [layout, setLayout] = useState<"table" | "cards">("table");
   const [scope, setScope] = useState<ExportOptions["scope"]>(
@@ -71,6 +73,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
       <div
         className="modal-card"
         role="dialog"
+        aria-modal="true"
         aria-label="Export Vocabulary"
         onMouseDown={(e) => e.stopPropagation()}
       >

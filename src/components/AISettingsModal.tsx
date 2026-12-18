@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useEscapeKey } from "../hooks/useEscapeKey";
 import {
   PROVIDER_PRESETS,
   TARGET_LANGUAGE_OPTIONS,
@@ -20,6 +21,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
   onUpdateState,
   onClose,
 }) => {
+  useEscapeKey(onClose);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [label, setLabel] = useState("Local LM Studio");
   const [providerType, setProviderType] = useState<
@@ -177,6 +179,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
       <div
         className="modal-card modal-wide"
         role="dialog"
+        aria-modal="true"
         aria-label="AI Settings"
         onMouseDown={(e) => e.stopPropagation()}
       >

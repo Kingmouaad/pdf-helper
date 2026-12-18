@@ -8,6 +8,7 @@ import type {
   WikipediaTranslateResult,
 } from "../shared/types";
 import { playPronunciation, stopPronunciation } from "../audio/pronunciation";
+import { useEscapeKey } from "../hooks/useEscapeKey";
 import { VoicePicker } from "./VoicePicker";
 
 const AUTO_TRANSLATE_KEY = "pdf-vocab-reader:auto-translate";
@@ -244,16 +245,7 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
     };
   }, [selection]); // intentionally run once per new selection
 
-  // Close on Escape
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  useEscapeKey(onClose);
 
   // Compute clamped viewport coordinates
   const positionStyle = useMemo<React.CSSProperties>(() => {
