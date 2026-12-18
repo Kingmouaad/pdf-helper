@@ -14,6 +14,7 @@ import {
   clampPage,
   clampZoom,
   resolveOutline,
+  ZOOM_STEP,
   type OutlineNode,
 } from "./pdf/viewerUtils";
 import { AISettingsModal } from "./components/AISettingsModal";
@@ -343,6 +344,25 @@ export const App: React.FC = () => {
   const handleComputedFitScale = useCallback((scale: number) => {
     setZoomScale(scale);
   }, []);
+
+  // Ctrl/Cmd + "=" / "-" / "0" zoom shortcuts (the app menu defines none).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !activeDocRef.current) return;
+      if (e.key === "=" || e.key === "+") {
+        handleSetCustomZoom(zoomScaleRef.current + ZOOM_STEP);
+      } else if (e.key === "-") {
+        handleSetCustomZoom(zoomScaleRef.current - ZOOM_STEP);
+      } else if (e.key === "0") {
+        handleSetFitWidth();
+      } else {
+        return;
+      }
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleSetCustomZoom, handleSetFitWidth]);
 
   const handleToggleRightPanel = useCallback((panel: "ask-ai" | "vocab") => {
     setRightPanel((prev) => (prev === panel ? "none" : panel));
