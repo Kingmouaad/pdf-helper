@@ -447,7 +447,10 @@ export const App: React.FC = () => {
       />
 
       {isLoading ? (
-        <div className="loading-state">Loading PDF…</div>
+        <div className="loading-state" role="status">
+          <span className="spinner" aria-hidden="true" />
+          Loading PDF…
+        </div>
       ) : (
         <div className="reader-workspace">
           {activeDoc ? (
