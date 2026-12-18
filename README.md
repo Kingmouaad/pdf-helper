@@ -1,0 +1,191 @@
+# PDF Vocabulary Reader
+
+A desktop PDF reader for **technical English books** that turns reading into vocabulary building.
+Select any word or phrase and instantly get its definition, pronunciation and a translation, explained
+in the context of the sentence you are reading, then save it to a personal vocabulary you can search and export.
+
+Built with **Electron + React 19 + TypeScript + Vite**, rendering with **pdf.js**. Everything works offline
+except the lookups that are online by nature (see [Privacy & network use](#privacy--network-use)).
+
+<p align="center">
+  <img src="docs/screenshots/welcome.png" alt="Welcome screen with recent books and reading progress" width="49%" />
+  <img src="docs/screenshots/reader.png" alt="Reader with table of contents and reading-progress bar" width="49%" />
+</p>
+<p align="center"><sub>Screenshots use demo data.</sub></p>
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| **Reader** | Smooth continuous scrolling, fit-width or custom zoom (50-300%), table of contents, page jump, drag & drop, and a reading-progress bar. |
+| **Memory** | Remembers the last page, zoom mode and zoom level of every book (20 most recent) and reopens your last book on launch. |
+| **Select to learn** | Select a word or phrase to open a popup with the lemma (`propagating` -> `propagate`), IPA, dictionary meanings, the containing sentence, and a Wikipedia-based translation. |
+| **AI in context** | An LLM explains the word *as used in your sentence* (meaning in context, simple explanation, other senses, example, translation). Streams live, with provider fallback and caching. |
+| **Ask AI** | A chat panel that can use the current page, or a passage you attach, as context. Answers render Markdown. |
+| **Pronunciation** | Local text-to-speech with [Kokoro](https://github.com/hexgrad/kokoro) (no cloud, no API key) and a choice of voices. |
+| **Vocabulary** | Words are saved to a local SQLite database with their sentence, page and source book. Search, filter by book or date, edit translations, jump back to the exact page. |
+| **Export** | Export your vocabulary to **PDF** (table or flash-card layout, with correct right-to-left Arabic shaping) or **CSV**. |
+
+Translation targets: Arabic, French, Spanish, German, Turkish, Chinese, Japanese.
+
+## Quick start
+
+**Requirements:** Node.js 22 or newer (developed on 24). The tests use the built-in `node:sqlite`.
+
+```bash
+git clone https://github.com/Kingmouaad/pdf-helper.git
+cd pdf-helper
+npm install
+npm run dev      # Vite dev server + Electron with hot reload
+```
+
+| Script | Purpose |
+| --- | --- |
+| `npm run dev` | Starts Vite on `:5173`, compiles the Electron main process, then launches Electron in dev mode. |
+| `npm run build` | Typechecks the renderer, builds it with Vite, and compiles the Electron main process. |
+| `npm start` | `build` and then launches the production build in Electron. |
+| `npm test` | Runs the Vitest suite (`tests/`). |
+
+> The project does not ship an installer/packager configuration yet. See [Next steps](#next-steps).
+
+## Using the app
+
+1. **Open a PDF** with the *Open PDF* button, `Ctrl+O`, or by dragging a file into the window.
+2. **Select text.** Double-click a word or drag across a phrase. The popup appears next to it.
+3. **Save it** from the popup. Open the **Vocabulary** panel to review, search and export.
+4. **Ask AI** (toolbar) to chat about the page you are on.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl` + `O` | Open a PDF |
+| `Ctrl` + `=` / `Ctrl` + `-` | Zoom in / out |
+| `Ctrl` + `0` | Fit page width |
+| `Esc` | Close the popup or the open dialog |
+| `Enter` / `Esc` in the page box | Jump to page / cancel |
+
+(`Cmd` replaces `Ctrl` on macOS.)
+
+### Setting up AI
+
+Open **AI Settings** in the toolbar and add a provider from a preset:
+
+| Preset | Kind | Default endpoint |
+| --- | --- | --- |
+| LM Studio | Local | `http://127.0.0.1:1234` (uses `/api/v1`) |
+| Ollama | Local | `http://localhost:11434/v1` |
+| Google Gemini | Cloud | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| Custom OpenAI-compatible | Cloud | Any `/chat/completions` endpoint |
+
+You can add several providers and set a **fallback order**: if one fails (for example HTTP 429), the next is tried.
+The AI features are optional; dictionary lookups, pronunciation, saving and export work without any provider.
+
+API keys are encrypted with the operating system's secure storage (Electron `safeStorage`) and are **never**
+written to the JSON config.
+
+## Privacy & network use
+
+| Feature | Network? | Notes |
+| --- | --- | --- |
+| Reading, saving, exporting, pronunciation | No | The Kokoro voice model (~80 MB) is downloaded once on first use, then cached. |
+| Dictionary | Yes | `api.dictionaryapi.dev` receives the looked-up word. |
+| Wikipedia translation | Yes | Wikipedia / `translate.wmcloud.org` receive the selected text. |
+| AI explain / chat | Local or cloud | With a **cloud** provider, the selection and page snippets are sent to that provider. Use a local provider to keep text on your machine. |
+
+Your PDFs are read locally and never uploaded by the app.
+
+## Architecture
+
+Standard Electron split. The renderer is sandboxed (`contextIsolation: true`, `nodeIntegration: false`,
+`sandbox: true`) and can only reach the system through a small typed IPC surface.
+
+```
+┌──────────────────────── Renderer (React + pdf.js) ────────────────────────┐
+│  App.tsx ── Toolbar · PdfViewer/PdfPage · SelectionPopup · panels · modals │
+└───────────────▲───────────────────────────────────────────────────────────┘
+                │  window.pdfReaderAPI  (contextBridge, typed by PdfReaderAPI)
+┌───────────────┴──────────────── Preload ──────────────────────────────────┐
+│  electron/preload.ts  ->  ipcRenderer.invoke / on                          │
+└───────────────▲───────────────────────────────────────────────────────────┘
+                │  ipcMain.handle(...)
+┌───────────────┴──────────────── Main process (Node) ──────────────────────┐
+│  stateStore · sqliteWordRepository · dictionary · AI providerRegistry ·    │
+│  exporter · kokoroService                                                  │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+```
+electron/             Main process
+  main.ts             Window, menu, all IPC handlers
+  preload.ts          Typed bridge exposed as window.pdfReaderAPI
+  stateStore.ts       Per-book reading position (JSON, atomic writes, in-memory cache)
+  vocab/              SQLite word repository (node:sqlite)
+  dictionary/         Free Dictionary + Wikipedia translator
+  ai/                 Provider registry, OpenAI-compatible + LM Studio providers, secret store
+  export/             PDF / CSV exporter
+  tts/                Kokoro text-to-speech service
+src/                  Renderer
+  App.tsx             State orchestration (document, panels, persistence)
+  components/         UI components
+  pdf/                pdf.js helpers: viewer math, lemmatizer, selection context
+  audio/              Pronunciation + voice preference
+  hooks/              Shared React hooks
+  shared/             Types and constants shared by main and renderer (the IPC contract)
+tests/                Vitest unit tests
+```
+
+The single source of truth for the IPC contract is `src/shared/types.ts` (`PdfReaderAPI`). Adding a feature
+means: add a method to that interface, implement it in `preload.ts`, and handle it in `main.ts`.
+
+### Where your data lives
+
+Everything is stored in Electron's per-user data folder (`%APPDATA%/pdf-vocab-reader` on Windows):
+
+| File | Contents |
+| --- | --- |
+| `reading-state.json` | Last page / zoom per book, last opened book |
+| `vocabulary.db` | Saved words (SQLite, WAL mode) |
+| `ai-providers.json` | Provider configuration (no secrets) |
+| `ai-secrets.json` | API keys, encrypted with the OS keychain |
+| `explain-cache.json` | Cached AI explanations, keyed by lemma + sentence |
+
+## Performance notes
+
+Measured on this repository; reproduce with `npm run build` and compare chunk sizes.
+
+| Change | Effect |
+| --- | --- |
+| Lemmatizer lexicon moved to a lazy chunk | Entry bundle **2,401 KB -> 722 KB**. Removes ~145 ms of main-thread time and ~20 MB heap from startup; loaded when idle or on first selection. |
+| Active page found by binary search | Scroll tracking needs ~log2(n) layout reads per frame instead of one per page plus a sort; covered by a test against the full scan. |
+| Canvas re-render debounced (140 ms) and capped at 4096x4096 | Window resize or rapid zoom no longer re-rasterizes every visible page on every tick; high zoom on HiDPI screens can't exhaust GPU memory. |
+| Reading state cached and returned from the save IPC | A page-turn save is one write instead of read + write + second IPC read. |
+| `PdfViewer` memoized | Opening the popup or toggling panels no longer rebuilds one element per page of the book. |
+| Kokoro model warmed when idle | The voice model no longer competes with the first book for CPU and disk at launch. |
+
+Pages are virtualized: only pages near the viewport hold a canvas and text layer.
+
+## Testing
+
+```bash
+npm test
+```
+
+Unit tests cover the reading-state store (including recovery after a failed write), the SQLite repository,
+dictionary and Wikipedia parsing, AI provider handling (fallback, caching, key storage), the exporter,
+selection and sentence extraction, lemmatization and viewer math.
+
+## Tech stack
+
+Electron 41 · React 19 · TypeScript 6 · Vite 8 · Vitest 4 · pdf.js (`pdfjs-dist`) · `kokoro-js` ·
+`wink-lemmatizer` · `node:sqlite` · Noto Naskh Arabic (bundled for Arabic export and UI).
+
+## Next steps
+
+- Add an installer pipeline (for example `electron-builder`) and an application icon.
+- Add a `LICENSE` file (`package.json` declares ISC).
+- Add continuous integration to run `npm run build` and `npm test` on every push.
+
+## License
+
+ISC (as declared in `package.json`).
