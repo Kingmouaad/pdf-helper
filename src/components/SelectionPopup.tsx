@@ -1,4 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type {
   AIStateSnapshot,
   DictionaryEntry,
@@ -9,7 +16,9 @@ import type {
 } from "../shared/types";
 import { playPronunciation, stopPronunciation } from "../audio/pronunciation";
 import { useEscapeKey } from "../hooks/useEscapeKey";
+import { Icon } from "./Icon";
 import { VoicePicker } from "./VoicePicker";
+import "../styles/popup.css";
 
 const AUTO_TRANSLATE_KEY = "pdf-vocab-reader:auto-translate";
 const AUTO_SOUND_KEY = "pdf-vocab-reader:auto-sound";
@@ -23,6 +32,29 @@ function readBoolPref(key: string, defaultValue: boolean): boolean {
     // ignore
   }
   return defaultValue;
+}
+
+/**
+ * Where to put a popup of the measured size: below the anchor, else above it,
+ * else pinned to the bottom edge so its buttons stay on screen.
+ */
+export function popupPosition(
+  anchor: { left: number; top: number; bottom: number },
+  size: { width: number; height: number },
+  viewport: { width: number; height: number },
+  margin = 12,
+  gap = 8
+): { left: number; top: number } {
+  const left = Math.max(
+    margin,
+    Math.min(anchor.left, viewport.width - size.width - margin)
+  );
+  const below = anchor.bottom + gap;
+  const above = anchor.top - gap - size.height;
+  const lowest = viewport.height - margin - size.height;
+  const top =
+    below <= lowest ? below : above >= margin ? above : Math.max(margin, lowest);
+  return { left, top };
 }
 
 interface SelectionPopupProps {
@@ -68,6 +100,8 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
 
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
+  const savingRef = useRef(false);
+  const [position, setPosition] = useState({ left: 0, top: 0 });
 
   const activeProvider = useMemo(() => {
     const id = aiState.settings.activeProviderId;
@@ -247,33 +281,26 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
 
   useEscapeKey(onClose);
 
-  // Compute clamped viewport coordinates
-  const positionStyle = useMemo<React.CSSProperties>(() => {
-    const popupWidth = 410;
-    const estimatedHeight = 380;
-    const margin = 12;
-
-    const vw = typeof window !== "undefined" ? window.innerWidth : 1200;
-    const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-
-    let left = selection.anchorRect.left;
-    if (left + popupWidth + margin > vw) {
-      left = vw - popupWidth - margin;
-    }
-    left = Math.max(margin, left);
-
-    let top = selection.anchorRect.bottom + 8;
-    if (
-      top + estimatedHeight > vh - margin &&
-      selection.anchorRect.top > estimatedHeight + 16
-    ) {
-      top = Math.max(margin, selection.anchorRect.top - estimatedHeight - 8);
-    }
-
-    return {
-      left: `${left}px`,
-      top: `${top}px`,
-      width: `${popupWidth}px`,
+  // Place from the measured size, again whenever content or the window resizes.
+  useLayoutEffect(() => {
+    const el = popupRef.current;
+    if (!el) return;
+    const place = () =>
+      setPosition(
+        popupPosition(
+          selection.anchorRect,
+          // offset sizes ignore the pop-in scale animation
+          { width: el.offsetWidth, height: el.offsetHeight },
+          { width: window.innerWidth, height: window.innerHeight }
+        )
+      );
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
     };
   }, [selection.anchorRect]);
 
@@ -296,6 +323,7 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
   };
 
   const handleSaveWord = async () => {
+    if (savedFlag || savingRef.current) return; // a repeated S must not save twice
     const firstDictMeaning = dictEntry?.meanings?.[0];
     const firstDictDef = firstDictMeaning?.definitions?.[0]?.definition;
     const exp = aiResult?.explanation;
@@ -320,153 +348,115 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
       savedAt: new Date().toISOString(),
     };
 
-    await window.pdfReaderAPI.saveWord(record);
+    savingRef.current = true;
+    try {
+      await window.pdfReaderAPI.saveWord(record);
+    } finally {
+      savingRef.current = false;
+    }
     setSavedFlag(true);
     onWordSaved(record);
   };
 
-  const isRtlTarget = aiState.settings.targetLanguage === "ar";
+  // S save, P pronounce, A ask AI. Re-subscribed each render so the handlers are current.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      const target = e.target as HTMLElement;
+      if (target.isContentEditable || target.closest?.("input, textarea, select")) return;
+      if (document.querySelector(".modal-backdrop")) return;
+      const action = {
+        s: () => void handleSaveWord(),
+        p: handlePronounceClick,
+        a: () => onAskAIAboutSelection(selection),
+      }[e.key.toLowerCase()];
+      if (!action) return;
+      e.preventDefault();
+      action();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  const targetLang = aiState.settings.targetLanguage || "ar";
+  const dir = targetLang === "ar" ? "rtl" : "auto";
+  const exp = aiResult?.explanation;
+  const translation = exp?.translation || wikiResult?.translation;
+  const partOfSpeech =
+    dictEntry?.meanings?.[0]?.partOfSpeech || exp?.partOfSpeech || selection.kind;
 
   return (
     <div
       ref={popupRef}
       className="selection-popup"
-      style={positionStyle}
+      style={position}
       role="dialog"
-      aria-label="Vocabulary Lookup"
+      aria-label="Word lookup"
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <div className="popup-header">
-        <div className="popup-title-row">
-          <strong className="popup-word">{selection.selectedText}</strong>
+      <div className="vp-header">
+        <div className="vp-title">
+          <strong className="vp-word">{selection.selectedText}</strong>
+          <span className="vp-muted">
+            {dictEntry?.ipa ? `${dictEntry.ipa} · ` : ""}
+            {partOfSpeech}
+          </span>
           {selection.kind === "word" &&
             selection.lemma !== selection.normalizedText.toLowerCase() && (
               <span className="pill pill-muted" title="Lemmatized base form">
                 → {selection.lemma}
               </span>
             )}
-          <span className="pill pill-outline">{selection.kind}</span>
         </div>
-
-        <div className="popup-header-actions">
-          <button
-            type="button"
-            className="btn btn-icon"
-            onClick={handlePronounceClick}
-            title="Pronounce with local Kokoro voice"
-            aria-label="Pronounce"
-          >
-            {isSpeaking ? "🔊" : "🔈"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-icon"
-            onClick={onClose}
-            aria-label="Close popup"
-            title="Close (Esc)"
-          >
-            ×
-          </button>
-        </div>
-      </div>
-
-      <div className="popup-auto-bar">
         <button
           type="button"
-          className={`btn btn-xs ${autoTranslate ? "btn-primary" : "btn-ghost"}`}
-          onClick={toggleAutoTranslate}
-          title="Automatically translate when text is selected"
+          className={`vp-icon-btn ${isSpeaking ? "is-speaking" : ""}`}
+          onClick={handlePronounceClick}
+          title="Pronounce with local Kokoro voice (P)"
+          aria-label="Pronounce"
+          aria-keyshortcuts="P"
         >
-          Auto-translate: {autoTranslate ? "ON" : "OFF"}
+          <Icon name="speaker" size={18} />
         </button>
         <button
           type="button"
-          className={`btn btn-xs ${autoSound ? "btn-primary" : "btn-ghost"}`}
-          onClick={toggleAutoSound}
-          title="Automatically play pronunciation when text is selected"
+          className="vp-icon-btn"
+          onClick={onClose}
+          aria-label="Close popup"
+          title="Close (Esc)"
         >
-          Auto-sound: {autoSound ? "ON" : "OFF"}
+          <Icon name="close" size={18} />
         </button>
-        <VoicePicker compact />
-        {dictEntry?.ipa && <span className="ipa-badge">{dictEntry.ipa}</span>}
       </div>
 
-      <div className="popup-body">
-        {/* Wikipedia / Wikimedia Translator (first section below auto-toggle buttons) */}
-        <section className="popup-section">
-          <div className="section-label-row">
-            <span className="section-label">Wikipedia Translator</span>
-            <span className="pill pill-muted">Wikimedia</span>
-          </div>
-
-          {wikiLoading ? (
-            <div className="muted-text">Translating…</div>
-          ) : wikiResult ? (
-            <div className="wiki-card">
-              {wikiResult.translation && (
-                <div
-                  className="wiki-translation"
-                  dir={isRtlTarget ? "rtl" : "auto"}
-                >
-                  {wikiResult.translation}
-                </div>
-              )}
-              {wikiResult.wikiExtract && (
-                <div className="wiki-extract">
-                  {wikiResult.wikiTitle && (
-                    <strong className="wiki-title">
-                      {wikiResult.wikiTitle}
-                      {wikiResult.wikiTranslatedTitle &&
-                      wikiResult.wikiTranslatedTitle !== wikiResult.translation
-                        ? ` (${wikiResult.wikiTranslatedTitle})`
-                        : ""}
-                      :{" "}
-                    </strong>
-                  )}
-                  <span>{wikiResult.wikiExtract}</span>
-                </div>
-              )}
+      <div className="vp-body">
+        <div className="vp-translation-row">
+          {wikiResult?.imageDataUrl && (
+            <img
+              className="vp-picture"
+              src={wikiResult.imageDataUrl}
+              alt={wikiResult.wikiTitle ?? selection.selectedText}
+            />
+          )}
+          {translation ? (
+            <div
+              className={`vp-translation ${translation.length > 40 ? "is-long" : ""}`}
+              dir={dir}
+              lang={targetLang}
+              title={exp?.translation ? "AI translation" : "Wikimedia translation"}
+            >
+              {translation}
             </div>
-          ) : wikiChecked ? (
-            <div className="muted-text">No Wikimedia translation available.</div>
-          ) : null}
-        </section>
+          ) : (
+            <div className="vp-muted vp-translation-empty">
+              {wikiLoading || aiLoading ? "Translating…" : "No translation available."}
+            </div>
+          )}
+        </div>
 
-        {/* Dictionary Section */}
-        {selection.kind === "word" ? (
-          <section className="popup-section">
-            <div className="section-label">Dictionary</div>
-            {dictLoading ? (
-              <div className="muted-text">Looking up "{selection.lemma}"…</div>
-            ) : dictEntry && dictEntry.meanings.length > 0 ? (
-              <div className="dict-meanings">
-                {dictEntry.meanings.slice(0, 2).map((m, idx) => (
-                  <div key={`${m.partOfSpeech}-${idx}`} className="dict-meaning">
-                    <span className="pos-badge">{m.partOfSpeech}</span>
-                    <span>{m.definitions[0]?.definition}</span>
-                  </div>
-                ))}
-              </div>
-            ) : dictChecked ? (
-              <div className="muted-text">
-                No dictionary entry found for "{selection.lemma}".
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
-        {/* Context Sentence Preview */}
-        <section className="popup-section">
-          <div className="section-label">
-            Context (Page {selection.pageNumber})
-          </div>
-          <div className="context-quote">“{selection.sentence}”</div>
-        </section>
-
-        {/* AI Context Explanation & Translation Section */}
-        <section className="popup-section">
-          <div className="section-label-row">
-            <span className="section-label">Translation & Context (AI)</span>
+        <section className="vp-block" aria-live="polite">
+          <div className="vp-label-row">
+            <span className="vp-muted">In this sentence</span>
             {activeProvider ? (
               <span
                 className={`provider-badge ${activeProvider.kind === "local" ? "badge-local" : "badge-cloud"}`}
@@ -475,34 +465,41 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
                 {activeProvider.label}
               </span>
             ) : (
-              <button
-                type="button"
-                className="link-btn"
-                onClick={onOpenSettings}
-              >
+              <button type="button" className="link-btn" onClick={onOpenSettings}>
                 Configure AI provider…
               </button>
             )}
           </div>
 
+          {exp && <div>{exp.meaningInContext}</div>}
+
+          {aiResult && (aiResult.fromCache || aiResult.fallbackUsed) && (
+            <div className="vp-label-row">
+              {aiResult.fromCache && <span className="pill pill-muted">cached</span>}
+              {aiResult.fallbackUsed && (
+                <span className="pill pill-warn">
+                  fallback: {aiResult.providerLabel}
+                </span>
+              )}
+            </div>
+          )}
+
           {!aiResult && !aiLoading && !aiError && (
             <button
               type="button"
-              className="btn btn-primary btn-full"
+              className="btn btn-ghost vp-btn"
               onClick={activeProvider ? handleExplainClick : onOpenSettings}
             >
               {activeProvider
-                ? "Explain in Context & Translate"
-                : "Set up AI Translator (Ollama / Gemini)"}
+                ? "Explain in context & translate"
+                : "Set up AI translator (Ollama / Gemini)"}
             </button>
           )}
 
           {aiLoading && (
-            <div className="ai-streaming-box">
-              <div className="ai-streaming-top">
-                <span className="ai-loading-label">
-                  Translating & analyzing context…
-                </span>
+            <>
+              <div className="vp-label-row">
+                <span className="vp-muted">Translating & analyzing context…</span>
                 <button
                   type="button"
                   className="btn btn-ghost btn-xs"
@@ -511,100 +508,157 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
                   Cancel
                 </button>
               </div>
-              <div className="ai-loading-bar" aria-hidden />
-            </div>
+              <div className="vp-loading-bar" aria-hidden />
+            </>
           )}
 
           {aiError && (
-            <div className="error-banner">
-              <div>{aiError}</div>
+            <div className="vp-error">
+              <span>{aiError}</span>
               <button
                 type="button"
                 className="btn btn-ghost btn-xs"
-                style={{ marginTop: "6px" }}
                 onClick={handleExplainClick}
               >
                 Retry
               </button>
             </div>
           )}
-
-          {aiResult && (
-            <div className="ai-result-card">
-              <div className="ai-translation-row">
-                <span
-                  className="ai-translation"
-                  dir={isRtlTarget ? "rtl" : "auto"}
-                >
-                  {aiResult.explanation.translation}
-                </span>
-                <div className="ai-tags">
-                  {aiResult.fromCache && (
-                    <span className="pill pill-muted">cached</span>
-                  )}
-                  {aiResult.fallbackUsed && (
-                    <span className="pill pill-warn">
-                      fallback: {aiResult.providerLabel}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="ai-field">
-                <div className="ai-field-label">In this context</div>
-                <div className="ai-field-body">
-                  {aiResult.explanation.meaningInContext}
-                </div>
-              </div>
-
-              <div className="ai-field">
-                <div className="ai-field-label">Simple explanation</div>
-                <div className="ai-field-body">
-                  {aiResult.explanation.simpleExplanation}
-                </div>
-              </div>
-
-              {aiResult.explanation.example && (
-                <div className="ai-field">
-                  <div className="ai-field-label">Example</div>
-                  <div className="ai-field-body ai-example">
-                    {aiResult.explanation.example}
-                  </div>
-                </div>
-              )}
-
-              {aiResult.explanation.otherCommonMeanings.length > 0 && (
-                <div className="ai-field">
-                  <div className="ai-field-label">Other senses</div>
-                  <ul className="ai-sense-list">
-                    {aiResult.explanation.otherCommonMeanings.map((sense) => (
-                      <li key={sense}>{sense}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
         </section>
+
+        <div className="vp-folds">
+          {exp && (
+            <details>
+              <summary>Explanation</summary>
+              <div className="vp-fold-body">
+                <div>
+                  <div className="vp-muted">Simple explanation</div>
+                  {exp.simpleExplanation}
+                </div>
+                {exp.example && (
+                  <div>
+                    <div className="vp-muted">Example</div>
+                    <em>{exp.example}</em>
+                  </div>
+                )}
+                {exp.otherCommonMeanings.length > 0 && (
+                  <div>
+                    <div className="vp-muted">Other senses</div>
+                    <ul>
+                      {exp.otherCommonMeanings.map((sense) => (
+                        <li key={sense}>{sense}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </details>
+          )}
+
+          {selection.kind === "word" && (
+            <details>
+              <summary>Dictionary</summary>
+              <div className="vp-fold-body">
+                {dictLoading ? (
+                  <div className="vp-muted">Looking up "{selection.lemma}"…</div>
+                ) : dictEntry && dictEntry.meanings.length > 0 ? (
+                  dictEntry.meanings.slice(0, 2).map((m, idx) => (
+                    <div key={`${m.partOfSpeech}-${idx}`}>
+                      <span className="pos-badge">{m.partOfSpeech}</span>
+                      {m.definitions[0]?.definition}
+                    </div>
+                  ))
+                ) : dictChecked ? (
+                  <div className="vp-muted">
+                    No dictionary entry found for "{selection.lemma}".
+                  </div>
+                ) : null}
+              </div>
+            </details>
+          )}
+
+          <details>
+            <summary>Wikipedia</summary>
+            <div className="vp-fold-body">
+              {wikiLoading ? (
+                <div className="vp-muted">Translating…</div>
+              ) : wikiResult ? (
+                <>
+                  {wikiResult.translation && (
+                    <div className="vp-wiki-translation" dir={dir} lang={targetLang}>
+                      {wikiResult.translation}
+                    </div>
+                  )}
+                  {wikiResult.wikiExtract && (
+                    <div>
+                      {wikiResult.wikiTitle && (
+                        <strong>
+                          {wikiResult.wikiTitle}
+                          {wikiResult.wikiTranslatedTitle &&
+                          wikiResult.wikiTranslatedTitle !== wikiResult.translation
+                            ? ` (${wikiResult.wikiTranslatedTitle})`
+                            : ""}
+                          :{" "}
+                        </strong>
+                      )}
+                      {wikiResult.wikiExtract}
+                    </div>
+                  )}
+                </>
+              ) : wikiChecked ? (
+                <div className="vp-muted">No Wikimedia translation available.</div>
+              ) : null}
+            </div>
+          </details>
+
+          <details>
+            <summary>Sentence</summary>
+            <div className="vp-fold-body">
+              <div className="vp-muted">Page {selection.pageNumber}</div>
+              <div className="vp-quote">“{selection.sentence}”</div>
+            </div>
+          </details>
+
+          <details>
+            <summary>Settings</summary>
+            <div className="vp-fold-body">
+              <label className="vp-check">
+                <input
+                  type="checkbox"
+                  checked={autoTranslate}
+                  onChange={toggleAutoTranslate}
+                />
+                Auto-translate on selection
+              </label>
+              <label className="vp-check">
+                <input type="checkbox" checked={autoSound} onChange={toggleAutoSound} />
+                Auto-play pronunciation
+              </label>
+              <VoicePicker />
+            </div>
+          </details>
+        </div>
       </div>
 
-      <div className="popup-footer">
+      <div className="vp-footer">
         <button
           type="button"
-          className="btn btn-ghost"
-          onClick={() => onAskAIAboutSelection(selection)}
-        >
-          Ask AI
-        </button>
-        <button
-          type="button"
-          className={`btn ${savedFlag ? "btn-success" : "btn-primary"}`}
+          className={`btn vp-btn vp-save ${savedFlag ? "btn-success" : "btn-primary"}`}
           disabled={savedFlag}
+          aria-keyshortcuts="S"
           onClick={() => {
             void handleSaveWord();
           }}
         >
-          {savedFlag ? "Saved ✓" : "Save Word"}
+          {savedFlag ? "Saved" : "Save word · S"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost vp-btn"
+          aria-keyshortcuts="A"
+          onClick={() => onAskAIAboutSelection(selection)}
+        >
+          Ask AI · A
         </button>
       </div>
     </div>
