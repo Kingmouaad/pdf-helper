@@ -149,3 +149,34 @@ export async function resolveOutline(
 
   return mapItems(rawOutline);
 }
+
+export interface ChapterSpan {
+  /** Empty for front matter, or for the whole book when there is no usable outline. */
+  title: string;
+  start: number;
+  end: number;
+  node: OutlineNode | null;
+}
+
+/** Split pages 1..totalPages into chapters taken from the outline's top level. */
+export function chapterSpans(outline: OutlineNode[], totalPages: number): ChapterSpan[] {
+  let nodes = outline;
+  // A single root (usually the book title) says nothing: use its children.
+  while (nodes.length === 1 && nodes[0].items.length > 0) nodes = nodes[0].items;
+
+  const spans: ChapterSpan[] = [];
+  const sorted = nodes
+    .filter((n) => n.pageNumber !== null && n.pageNumber >= 1 && n.pageNumber <= totalPages)
+    .sort((a, b) => a.pageNumber! - b.pageNumber!);
+  for (const node of sorted) {
+    const start = node.pageNumber!;
+    const prev = spans[spans.length - 1];
+    if (prev?.start === start) continue;
+    if (prev) prev.end = start - 1;
+    spans.push({ title: node.title, start, end: totalPages, node });
+  }
+
+  const firstStart = spans[0]?.start ?? totalPages + 1;
+  if (firstStart > 1) spans.unshift({ title: "", start: 1, end: firstStart - 1, node: null });
+  return spans;
+}

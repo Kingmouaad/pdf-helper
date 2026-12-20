@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  chapterSpans,
   clampPage,
   clampZoom,
   computeFitWidthScale,
@@ -56,5 +57,23 @@ describe("viewerUtils", () => {
     reads = 0;
     findActivePage(total, rectOf, 400_000, 800);
     expect(reads).toBeLessThanOrEqual(14); // ~log2(1000) + neighbours, not 1000
+  });
+
+  it("splits a book into chapters from the outline, with or without one", () => {
+    const node = (title: string, pageNumber: number | null) => ({
+      title,
+      pageNumber,
+      items: [],
+    });
+    const ranges = (spans: ReturnType<typeof chapterSpans>) =>
+      spans.map((s) => [s.title, s.start, s.end]);
+
+    expect(ranges(chapterSpans([], 40))).toEqual([["", 1, 40]]);
+    expect(
+      ranges(chapterSpans([node("B", 20), node("A", 5), node("dup", 20), node("x", null)], 40))
+    ).toEqual([["", 1, 4], ["A", 5, 19], ["B", 20, 40]]);
+    // A lone root node is unwrapped to its chapters.
+    const root = { title: "Book", pageNumber: 1, items: [node("A", 1), node("B", 9)] };
+    expect(ranges(chapterSpans([root], 12))).toEqual([["A", 1, 8], ["B", 9, 12]]);
   });
 });

@@ -1,11 +1,333 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TextLayer, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import { CSS_UNITS } from "../pdf/pdfWorker";
+import {
+  findMatches,
+  indexTextLayer,
+  KNOWN_SEEN,
+  lemmaMap,
+  markLevel,
+  type WordEntry,
+} from "../pdf/hashiya";
 
 /** Wait this long after the last zoom/resize tick before re-rasterizing the canvas. */
 const RERENDER_DEBOUNCE_MS = 140;
 /** Cap backing-store size (4096²) so high zoom on HiDPI screens can't exhaust GPU memory. */
 const MAX_CANVAS_PIXELS = 16_777_216;
+/** A page must stay on screen this long before its saved words count as seen. */
+const SEEN_AFTER_MS = 4000;
+/** Narrower than this, the right margin can't hold a note: show it on hover only. */
+const MIN_NOTE_WIDTH = 56;
+/** Longest side of a captured figure. */
+const MAX_FIGURE_SIDE = 1280;
+
+interface PlacedNote {
+  entry: WordEntry;
+  rects: DOMRect[]; // page-relative boxes of the word, for hover in narrow margins
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  hidden: boolean;
+}
+
+interface HashiyaProps {
+  pageRef: React.RefObject<HTMLDivElement | null>;
+  layerRef: React.RefObject<HTMLDivElement | null>;
+  ready: boolean;
+  pageWidth: number;
+  pageHeight: number;
+  fontSize: number;
+  entries: WordEntry[];
+  onSeen: (keys: string[]) => void;
+  onSetSeen: (key: string, seen: number) => void;
+}
+
+/** Ink underlines and margin notes for saved words. Never modifies the text layer. */
+const HashiyaNotes: React.FC<HashiyaProps> = ({
+  pageRef,
+  layerRef,
+  ready,
+  pageWidth,
+  pageHeight,
+  fontSize,
+  entries,
+  onSeen,
+  onSetSeen,
+}) => {
+  const [index, setIndex] = useState<
+    (ReturnType<typeof indexTextLayer> & { lemmas: Map<string, string> }) | null
+  >(null);
+  const [notes, setNotes] = useState<PlacedNote[]>([]);
+  // Which hover-only card is open, and over which occurrence of the word.
+  const [open, setOpen] = useState<{ key: string; rect: DOMRect } | null>(null);
+
+  useEffect(() => {
+    const layer = layerRef.current;
+    const page = pageRef.current;
+    if (!ready || !layer || !page) return;
+    let cancelled = false;
+    const found = indexTextLayer(layer);
+    const right = found.right - page.getBoundingClientRect().left;
+    if (found.text.trim()) {
+      void lemmaMap(found.text).then((lemmas) => {
+        if (!cancelled) setIndex({ ...found, right, lemmas });
+      });
+    }
+    return () => {
+      cancelled = true;
+      setIndex(null);
+    };
+  }, [ready, layerRef, pageRef]);
+
+  useLayoutEffect(() => {
+    const page = pageRef.current;
+    if (!index || !page || !CSS.highlights) return;
+
+    const origin = page.getBoundingClientRect();
+    const added: [Highlight, Range][] = [];
+    const placed = new Map<string, PlacedNote>();
+    const noteLeft = index.right + 8;
+    const noteWidth = pageWidth - noteLeft - 4;
+    const height = Math.round(fontSize * 1.7);
+
+    for (const { entry, start, end } of findMatches(index.text, entries, index.lemmas)) {
+      const range = index.range(start, end);
+      const name = `hashiya-${markLevel(entry.seen)}`;
+      let highlight = CSS.highlights.get(name);
+      if (!highlight) CSS.highlights.set(name, (highlight = new Highlight()));
+      highlight.add(range);
+      added.push([highlight, range]);
+
+      const rects = Array.from(
+        range.getClientRects(),
+        (r) => new DOMRect(r.left - origin.left, r.top - origin.top, r.width, r.height)
+      );
+      if (!rects.length) continue;
+      const existing = placed.get(entry.key);
+      if (existing) {
+        existing.rects.push(...rects);
+        continue;
+      }
+      const [first] = rects;
+      const hidden = noteWidth < MIN_NOTE_WIDTH || !entry.translation;
+      placed.set(entry.key, {
+        entry,
+        rects,
+        hidden,
+        left: hidden ? first.left : noteLeft,
+        top: hidden ? first.top : first.top + (first.height - height) / 2,
+        width: hidden ? first.width : noteWidth,
+        height: hidden ? first.height : height,
+      });
+    }
+
+    // Push notes down so neighbouring lines don't overlap in the margin.
+    let bottom = 0;
+    const next = [...placed.values()].sort((a, b) => a.top - b.top);
+    for (const note of next) {
+      if (note.hidden) continue;
+      note.top = Math.max(note.top, bottom);
+      bottom = note.top + note.height;
+    }
+    setNotes(next);
+
+    return () => {
+      for (const [highlight, range] of added) highlight.delete(range);
+      setNotes([]);
+    };
+  }, [index, entries, pageRef, pageWidth, fontSize]);
+
+  // Count a "seen" only after the page sat in the middle of the window for a while.
+  const keys = notes.map((n) => n.entry.key).join("\n");
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!keys || !page) return;
+    let timer: number | undefined;
+    const observer = new IntersectionObserver(
+      ([latest]) => {
+        window.clearTimeout(timer);
+        if (!latest.isIntersecting) return;
+        timer = window.setTimeout(() => {
+          if (document.visibilityState === "visible") onSeen(keys.split("\n"));
+        }, SEEN_AFTER_MS);
+      },
+      { rootMargin: "-25% 0px" }
+    );
+    observer.observe(page);
+    return () => {
+      window.clearTimeout(timer);
+      observer.disconnect();
+    };
+  }, [keys, pageRef, onSeen]);
+
+  // Highlights get no pointer events, so a word with no visible note is hit-tested on hover.
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page || !notes.some((n) => n.hidden)) return;
+    const onMove = (e: MouseEvent) => {
+      if (e.buttons || (e.target as Element).closest(".hashiya-note")) return;
+      const origin = page.getBoundingClientRect();
+      const x = e.clientX - origin.left;
+      const y = e.clientY - origin.top;
+      for (const note of notes) {
+        if (!note.hidden) continue;
+        const rect = note.rects.find(
+          (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom
+        );
+        if (rect) {
+          setOpen((prev) => (prev?.rect === rect ? prev : { key: note.entry.key, rect }));
+          return;
+        }
+      }
+      setOpen(null);
+    };
+    const onLeave = () => setOpen(null);
+    page.addEventListener("mousemove", onMove);
+    page.addEventListener("mouseleave", onLeave);
+    return () => {
+      page.removeEventListener("mousemove", onMove);
+      page.removeEventListener("mouseleave", onLeave);
+    };
+  }, [notes, pageRef]);
+
+  const cardWidth = Math.min(260, pageWidth - 16);
+
+  return (
+    <>
+      {notes.map((note) => {
+        const { entry, hidden } = note;
+        const isOpen = open?.key === entry.key;
+        // A hover-only box follows the hovered occurrence so its card opens right there.
+        const { left, top, width, height } =
+          hidden && isOpen
+            ? { left: open.rect.x, top: open.rect.y, width: open.rect.width, height: open.rect.height }
+            : note;
+        const met = entry.seen + 1;
+        const cardLeft = Math.max(8, Math.min(left, pageWidth - cardWidth - 8)) - left;
+        const classes = [
+          "hashiya-note",
+          `hashiya-${markLevel(entry.seen)}`,
+          hidden && "hashiya-hidden",
+          isOpen && "is-open",
+          top + height + 200 > pageHeight && "hashiya-up",
+        ];
+        return (
+          <div
+            key={entry.key}
+            className={classes.filter(Boolean).join(" ")}
+            style={{ left, top, width, height, fontSize }}
+          >
+            <button
+              type="button"
+              className="hashiya-text"
+              dir="auto"
+              aria-label={`Saved word ${entry.key}: ${entry.translation ?? "no translation"}`}
+            >
+              {entry.translation}
+            </button>
+            <div className="hashiya-card" style={{ left: cardLeft, width: cardWidth }}>
+              <div>
+                <strong>{entry.key}</strong>{" "}
+                <span className="hashiya-meta">
+                  met {met} {met === 1 ? "time" : "times"}
+                </span>
+              </div>
+              {entry.translation && <div dir="auto">{entry.translation}</div>}
+              <div className="hashiya-sentence" dir="auto">
+                {entry.sentence}
+              </div>
+              <button type="button" onClick={() => onSetSeen(entry.key, KNOWN_SEEN)}>
+                I know this
+              </button>
+              <button type="button" onClick={() => onSetSeen(entry.key, 0)}>
+                Still learning
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+};
+
+type Box = { x: number; y: number; w: number; h: number };
+
+/** Drag a box over the page; the region is cropped from the canvas (CSS filters don't apply). */
+const FigureSelector: React.FC<{
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  onCapture: (imageDataUrl: string) => void;
+}> = ({ canvasRef, onCapture }) => {
+  const startRef = useRef<{ x: number; y: number } | null>(null);
+  const [box, setBox] = useState<Box | null>(null);
+
+  const boxTo = (e: React.PointerEvent<HTMLDivElement>): Box | null => {
+    const start = startRef.current;
+    if (!start) return null;
+    const bounds = e.currentTarget.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - bounds.left, bounds.width));
+    const y = Math.max(0, Math.min(e.clientY - bounds.top, bounds.height));
+    return {
+      x: Math.min(x, start.x),
+      y: Math.min(y, start.y),
+      w: Math.abs(x - start.x),
+      h: Math.abs(y - start.y),
+    };
+  };
+
+  const crop = (area: Box, cssWidth: number) => {
+    const source = canvasRef.current;
+    if (!source?.width || area.w < 8 || area.h < 8) return;
+    const ratio = source.width / cssWidth;
+    const sw = area.w * ratio;
+    const sh = area.h * ratio;
+    const shrink = Math.min(1, MAX_FIGURE_SIDE / Math.max(sw, sh));
+    const out = document.createElement("canvas");
+    out.width = Math.max(1, Math.round(sw * shrink));
+    out.height = Math.max(1, Math.round(sh * shrink));
+    out
+      .getContext("2d")
+      ?.drawImage(source, area.x * ratio, area.y * ratio, sw, sh, 0, 0, out.width, out.height);
+    onCapture(out.toDataURL("image/png"));
+  };
+
+  const reset = () => {
+    startRef.current = null;
+    setBox(null);
+  };
+
+  return (
+    <div
+      className="figure-select"
+      role="application"
+      aria-label="Drag a box around the figure. Press Escape to cancel."
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); // no text selection, no compatibility mouse events
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const bounds = e.currentTarget.getBoundingClientRect();
+        startRef.current = { x: e.clientX - bounds.left, y: e.clientY - bounds.top };
+      }}
+      onPointerMove={(e) => {
+        const next = boxTo(e);
+        if (next) setBox(next);
+      }}
+      onPointerUp={(e) => {
+        const area = boxTo(e);
+        reset();
+        if (area) crop(area, e.currentTarget.getBoundingClientRect().width);
+      }}
+      onPointerCancel={reset}
+    >
+      {box && (
+        <div
+          className="figure-box"
+          style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+        />
+      )}
+    </div>
+  );
+};
 
 interface PdfPageProps {
   pdfDoc: PDFDocumentProxy;
@@ -14,6 +336,11 @@ interface PdfPageProps {
   defaultSize: { widthPoints: number; heightPoints: number };
   isActiveRegion: boolean;
   registerPageRef: (pageNumber: number, el: HTMLDivElement | null) => void;
+  entries: WordEntry[];
+  onSeen: (keys: string[]) => void;
+  onSetSeen: (key: string, seen: number) => void;
+  /** Present only while the user is picking a figure. */
+  onFigureCaptured?: (imageDataUrl: string, pageNumber: number) => void;
 }
 
 export const PdfPage: React.FC<PdfPageProps> = React.memo(
@@ -24,6 +351,10 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
     defaultSize,
     isActiveRegion,
     registerPageRef,
+    entries,
+    onSeen,
+    onSetSeen,
+    onFigureCaptured,
   }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -199,6 +530,25 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
       >
         <canvas ref={canvasRef} className="pdf-canvas" />
         <div ref={textLayerRef} className="textLayer" />
+        {entries.length > 0 && (
+          <HashiyaNotes
+            pageRef={containerRef}
+            layerRef={textLayerRef}
+            ready={renderStatus === "done" && renderScale === scale}
+            pageWidth={cssWidth}
+            pageHeight={cssHeight}
+            fontSize={Math.round(Math.max(11, Math.min(19, 11 * viewportScale)))}
+            entries={entries}
+            onSeen={onSeen}
+            onSetSeen={onSetSeen}
+          />
+        )}
+        {onFigureCaptured && (
+          <FigureSelector
+            canvasRef={canvasRef}
+            onCapture={(url) => onFigureCaptured(url, pageNumber)}
+          />
+        )}
         {renderStatus !== "done" && (
           <div className="pdf-page-placeholder">Page {pageNumber}</div>
         )}

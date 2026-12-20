@@ -11,7 +11,23 @@ type Block =
   | { type: "ul"; items: string[] }
   | { type: "ol"; items: string[] }
   | { type: "code"; lang: string; text: string }
-  | { type: "quote"; text: string };
+  | { type: "quote"; text: string }
+  | { type: "table"; head: string[]; rows: string[][] };
+
+// The "| --- | :--: |" line under a table's header row.
+const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?)?\s*$/;
+
+function isTableStart(lines: string[], i: number): boolean {
+  return lines[i].includes("|") && TABLE_RULE.test(lines[i + 1] ?? "");
+}
+
+function splitRow(line: string): string[] {
+  return line
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((cell) => cell.trim());
+}
 
 function parseBlocks(raw: string): Block[] {
   const lines = raw.replace(/\r\n/g, "\n").split("\n");
@@ -38,6 +54,18 @@ function parseBlocks(raw: string): Block[] {
       }
       if (i < lines.length) i += 1;
       blocks.push({ type: "code", lang, text: body.join("\n") });
+      continue;
+    }
+
+    if (isTableStart(lines, i)) {
+      const head = splitRow(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && lines[i].includes("|")) {
+        rows.push(splitRow(lines[i]));
+        i += 1;
+      }
+      blocks.push({ type: "table", head, rows });
       continue;
     }
 
@@ -91,6 +119,7 @@ function parseBlocks(raw: string): Block[] {
     while (
       i < lines.length &&
       lines[i].trim() &&
+      !isTableStart(lines, i) &&
       !lines[i].startsWith("```") &&
       !/^#{1,3}\s+/.test(lines[i]) &&
       !lines[i].startsWith("> ") &&
@@ -172,20 +201,20 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
           case "heading": {
             const Tag = `h${block.level}` as "h1" | "h2" | "h3";
             return (
-              <Tag key={key} className={`md-h md-h${block.level}`}>
+              <Tag key={key} dir="auto" className={`md-h md-h${block.level}`}>
                 {renderInline(block.text, key)}
               </Tag>
             );
           }
           case "paragraph":
             return (
-              <p key={key} className="md-p">
+              <p key={key} dir="auto" className="md-p">
                 {renderInline(block.text, key)}
               </p>
             );
           case "ul":
             return (
-              <ul key={key} className="md-ul">
+              <ul key={key} dir="auto" className="md-ul">
                 {block.items.map((item, j) => (
                   <li key={`${key}-${j}`}>{renderInline(item, `${key}-${j}`)}</li>
                 ))}
@@ -193,7 +222,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
             );
           case "ol":
             return (
-              <ol key={key} className="md-ol">
+              <ol key={key} dir="auto" className="md-ol">
                 {block.items.map((item, j) => (
                   <li key={`${key}-${j}`}>{renderInline(item, `${key}-${j}`)}</li>
                 ))}
@@ -205,9 +234,36 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
                 <code>{block.text}</code>
               </pre>
             );
+          case "table":
+            return (
+              <div key={key} className="md-table-wrap">
+                <table className="md-table">
+                  <thead>
+                    <tr>
+                      {block.head.map((cell, j) => (
+                        <th key={j} scope="col" dir="auto">
+                          {renderInline(cell, `${key}-h${j}`)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {block.rows.map((row, r) => (
+                      <tr key={r}>
+                        {block.head.map((_, j) => (
+                          <td key={j} dir="auto">
+                            {renderInline(row[j] ?? "", `${key}-${r}-${j}`)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
           case "quote":
             return (
-              <blockquote key={key} className="md-quote">
+              <blockquote key={key} dir="auto" className="md-quote">
                 {renderInline(block.text, key)}
               </blockquote>
             );

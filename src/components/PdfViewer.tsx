@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import type { SelectionContext, ZoomMode } from "../shared/types";
+import type { SavedWord, SelectionContext, ZoomMode } from "../shared/types";
 import { extractSelectionFromWindow } from "../pdf/selectionContext";
 import {
   clampPage,
@@ -8,7 +8,25 @@ import {
   findActivePage,
   type PageRectSummary,
 } from "../pdf/viewerUtils";
+import { buildEntries, claimSeen, type SeenLedger, type WordEntry } from "../pdf/hashiya";
 import { PdfPage } from "./PdfPage";
+import "../styles/hashiya.css";
+
+const SEEN_STORAGE_KEY = "hashiya.seen";
+const NO_ENTRIES: WordEntry[] = [];
+
+/** Mark keys as counted today (persisted, so restarts don't recount) and return the new ones. */
+function claimToday(keys: string[]): string[] {
+  let stored: SeenLedger | null = null;
+  try {
+    stored = JSON.parse(localStorage.getItem(SEEN_STORAGE_KEY) ?? "null") as SeenLedger | null;
+  } catch {
+    // unreadable ledger: start a new one
+  }
+  const { ledger, fresh } = claimSeen(stored, new Date().toDateString(), keys);
+  localStorage.setItem(SEEN_STORAGE_KEY, JSON.stringify(ledger));
+  return fresh;
+}
 
 interface PdfViewerProps {
   docKey: string;
@@ -24,6 +42,11 @@ interface PdfViewerProps {
   onPageChange: (page: number) => void;
   onComputedFitScale: (scale: number) => void;
   onTextSelected: (ctx: SelectionContext | null) => void;
+  /** Bumped by the app when the vocabulary changes. */
+  vocabNonce: number;
+  figureSelectActive: boolean;
+  onFigureCaptured: (imageDataUrl: string, pageNumber: number) => void;
+  onFigureCancel: () => void;
 }
 
 // Memoized: App re-renders for unrelated state (popup, panels, recents) and every
@@ -42,6 +65,10 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
   onPageChange,
   onComputedFitScale,
   onTextSelected,
+  vocabNonce,
+  figureSelectActive,
+  onFigureCaptured,
+  onFigureCancel,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -222,6 +249,68 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
     [totalPages]
   );
 
+  // Saved words shown as margin notes.
+  const [words, setWords] = useState<SavedWord[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    window.pdfReaderAPI
+      .listWords()
+      .then((list) => {
+        if (!cancelled) setWords(list);
+      })
+      .catch((err) => console.error("Failed to load saved words", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [vocabNonce]);
+
+  const entries = useMemo(() => buildEntries(words), [words]);
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+
+  const applySeen = useCallback((entry: WordEntry, seenCount: number) => {
+    if (entry.seen === seenCount) return;
+    setWords((prev) =>
+      prev.map((w) => (entry.ids.includes(w.id) ? { ...w, seenCount } : w))
+    );
+    for (const id of entry.ids) {
+      window.pdfReaderAPI
+        .updateWord(id, { seenCount })
+        .catch((err) => console.error("Failed to update seen count", err));
+    }
+  }, []);
+
+  /** "I know this", "Still learning" or a fresh lookup: also settles today's count. */
+  const setSeen = useCallback(
+    (key: string, seenCount: number) => {
+      const entry = entriesRef.current.find((e) => e.key === key);
+      if (!entry) return;
+      claimToday([key]);
+      applySeen(entry, seenCount);
+    },
+    [applySeen]
+  );
+
+  const handleSeen = useCallback(
+    (keys: string[]) => {
+      for (const key of claimToday(keys)) {
+        const entry = entriesRef.current.find((e) => e.key === key);
+        if (entry) applySeen(entry, entry.seen + 1);
+      }
+    },
+    [applySeen]
+  );
+
+  useEffect(() => {
+    if (!figureSelectActive) return;
+    window.getSelection()?.removeAllRanges();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onFigureCancel();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [figureSelectActive, onFigureCancel]);
+
   const selectionSeqRef = useRef(0);
   const handleSelectionCapture = useCallback(() => {
     // Wait a tick so browser selection finalizes on mouseup/dblclick
@@ -234,10 +323,18 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
       ).then((ctx) => {
         // Extraction is async (lazy lemmatizer): drop results superseded by a newer
         // selection or a deselect, so a stale popup can't appear.
-        if (seq === selectionSeqRef.current) onTextSelected(ctx);
+        if (seq !== selectionSeqRef.current) return;
+        onTextSelected(ctx);
+        if (!ctx) return;
+        // Looking a saved word up again means it isn't learned yet.
+        const forms = [ctx.lemma, ctx.normalizedText.toLowerCase()];
+        const entry = entriesRef.current.find((e) =>
+          e.forms.some((f) => forms.includes(f))
+        );
+        if (entry) setSeen(entry.key, 0);
       });
     });
-  }, [fileName, filePath, onTextSelected]);
+  }, [fileName, filePath, onTextSelected, setSeen]);
 
   // Capture mouseup anywhere on window (so dragging past page edge still triggers popup)
   useEffect(() => {
@@ -249,7 +346,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
             ? e.target.parentElement
             : null;
       if (
-        targetEl?.closest(".selection-popup, .side-panel, .modal-card, .toolbar, .outline-sidebar")
+        targetEl?.closest(".selection-popup, .side-panel, .modal-card, .toolbar, .outline-sidebar, .reader-dock, .hashiya-note")
       ) {
         return;
       }
@@ -281,6 +378,12 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
             defaultSize={defaultPageSize}
             isActiveRegion={activePages.has(pageNumber)}
             registerPageRef={registerPageRef}
+            entries={activePages.has(pageNumber) ? entries : NO_ENTRIES}
+            onSeen={handleSeen}
+            onSetSeen={setSeen}
+            onFigureCaptured={
+              figureSelectActive && activePages.has(pageNumber) ? onFigureCaptured : undefined
+            }
           />
         ))}
       </div>

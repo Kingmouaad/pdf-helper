@@ -11,6 +11,7 @@ import type {
 } from "./shared/types";
 import { pdfjsLib } from "./pdf/pdfWorker";
 import {
+  chapterSpans,
   clampPage,
   clampZoom,
   resolveOutline,
@@ -19,15 +20,18 @@ import {
 } from "./pdf/viewerUtils";
 import { AISettingsModal } from "./components/AISettingsModal";
 import { AskAIPanel } from "./components/AskAIPanel";
+import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { ExportModal } from "./components/ExportModal";
 import { OutlineSidebar } from "./components/OutlineSidebar";
 import { PdfViewer } from "./components/PdfViewer";
+import { PAGE_THEMES, ReaderDock, type PageTheme } from "./components/ReaderDock";
 import { SelectionPopup } from "./components/SelectionPopup";
 import { Toolbar } from "./components/Toolbar";
 import { VocabularyDrawer } from "./components/VocabularyDrawer";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { initPreferredVoice, prefetchKokoroModel } from "./audio/kokoroTts";
 import { loadLemmatizer } from "./pdf/lemmatizer";
+import "./styles/reader.css";
 
 interface ActiveDocument {
   docKey: string;
@@ -81,6 +85,15 @@ export const App: React.FC = () => {
     selectedIds: string[];
     availableBooks: string[];
   }>({ open: false, selectedIds: [], availableBooks: [] });
+  const [wordCount, setWordCount] = useState(0);
+  const [figureSelectActive, setFigureSelectActive] = useState(false);
+  const [attachedImage, setAttachedImage] = useState<string | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [focusMode, setFocusMode] = useState(false);
+  const [pageTheme, setPageTheme] = useState<PageTheme>(() => {
+    const stored = localStorage.getItem("pageTheme");
+    return PAGE_THEMES.find((t) => t === stored) ?? "white";
+  });
 
   const activeDocRef = useRef<ActiveDocument | null>(null);
   const currentPageRef = useRef(1);
@@ -99,6 +112,29 @@ export const App: React.FC = () => {
       aiState.providers.find((p) => p.id === id) ?? aiState.providers[0] ?? null
     );
   }, [aiState]);
+
+  const chapters = useMemo(
+    () => (activeDoc ? chapterSpans(activeDoc.outline, activeDoc.pdfDoc.numPages) : []),
+    [activeDoc]
+  );
+  const chapter = chapters.find((c) => currentPage >= c.start && currentPage <= c.end);
+
+  const bumpVocab = useCallback(() => setVocabRefreshNonce((n) => n + 1), []);
+
+  useEffect(() => {
+    window.pdfReaderAPI.listWords().then(
+      (words) => setWordCount(words.length),
+      () => {}
+    );
+  }, [vocabRefreshNonce]);
+
+  useEffect(() => {
+    localStorage.setItem("pageTheme", pageTheme);
+  }, [pageTheme]);
+
+  useEffect(() => {
+    if (rightPanel !== "ask-ai") setFigureSelectActive(false);
+  }, [rightPanel]);
 
   const persistCurrentState = useCallback(async () => {
     const doc = activeDocRef.current;
@@ -175,6 +211,9 @@ export const App: React.FC = () => {
         setCurrentPage(restoredPage);
         setOutlineOpen(false);
         setScrollRequest(null);
+        setFocusMode(false);
+        setFigureSelectActive(false);
+        setAttachedImage(null);
 
         const nextDoc: ActiveDocument = {
           docKey: `${opened.filePath}::${Date.now()}`,
@@ -307,6 +346,9 @@ export const App: React.FC = () => {
     setActiveDoc(null);
     setOutlineOpen(false);
     setSelection(null);
+    setFocusMode(false);
+    setFigureSelectActive(false);
+    setAttachedImage(null);
     if (rightPanel === "ask-ai") {
       setRightPanel("none");
     }
@@ -364,13 +406,58 @@ export const App: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [handleSetCustomZoom, handleSetFitWidth]);
 
+  const toggleFocus = useCallback(() => {
+    setSelection(null);
+    setFigureSelectActive(false);
+    setFocusMode((v) => !v);
+  }, []);
+
+  // Ctrl/Cmd+K palette, F focus mode, Esc to leave it. Capture phase, so an open
+  // popup or dialog is still in the DOM when Esc is checked.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (document.querySelector(".modal-backdrop")) return;
+        setSelection(null);
+        setPaletteOpen((v) => !v);
+        return;
+      }
+      if (!activeDocRef.current || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (
+        document.querySelector("dialog[open], .modal-backdrop") ||
+        (e.target as Element).closest?.("input, textarea, select, [contenteditable]")
+      ) {
+        return;
+      }
+      if (e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        toggleFocus();
+      } else if (e.key === "Escape" && !figureSelectActive && !document.querySelector(".selection-popup")) {
+        setFocusMode(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [toggleFocus, figureSelectActive]);
+
+  const handleFigureCaptured = useCallback((imageDataUrl: string) => {
+    setAttachedImage(imageDataUrl);
+    setFigureSelectActive(false);
+    setRightPanel("ask-ai");
+  }, []);
+
+  const handleFigureCancel = useCallback(() => setFigureSelectActive(false), []);
+
   const handleToggleRightPanel = useCallback((panel: "ask-ai" | "vocab") => {
+    setFocusMode(false);
     setRightPanel((prev) => (prev === panel ? "none" : panel));
   }, []);
 
   const handleAskAIAboutSelection = useCallback((ctx: SelectionContext) => {
     setAttachedChatSelection(ctx.selectedText);
     setRightPanel("ask-ai");
+    setFocusMode(false);
     setSelection(null);
   }, []);
 
@@ -433,9 +520,35 @@ export const App: React.FC = () => {
     }
   };
 
+  const paletteCommands: PaletteCommand[] = [
+    ...(activeDoc
+      ? [
+          ...(activeDoc.outline.length > 0
+            ? [
+                {
+                  label: "Toggle contents",
+                  run: () => {
+                    setFocusMode(false);
+                    setOutlineOpen((v) => !v);
+                  },
+                },
+              ]
+            : []),
+          { label: "Toggle Ask AI", run: () => handleToggleRightPanel("ask-ai") },
+          { label: "Toggle focus mode", hint: "F", run: toggleFocus },
+          { label: "Back to library", run: () => void handleCloseBook() },
+        ]
+      : []),
+    { label: "Toggle vocabulary", run: () => handleToggleRightPanel("vocab") },
+    ...PAGE_THEMES.map((t) => ({ label: `Page theme: ${t}`, run: () => setPageTheme(t) })),
+    { label: "AI settings", run: () => setSettingsOpen(true) },
+    { label: "Open PDF", hint: "Ctrl+O", run: () => void handleOpenDialog() },
+  ];
+
   return (
     <div
-      className="app-shell"
+      className={`app-shell ${focusMode && activeDoc ? "is-focus" : ""}`}
+      data-page-theme={pageTheme}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={(e) => {
@@ -446,21 +559,23 @@ export const App: React.FC = () => {
         fileName={activeDoc?.fileName ?? null}
         currentPage={currentPage}
         totalPages={activeDoc?.pdfDoc.numPages ?? 0}
-        zoomMode={zoomMode}
-        zoomScale={zoomScale}
+        chapters={chapters}
+        chapter={chapter}
         hasOutline={(activeDoc?.outline.length ?? 0) > 0}
         outlineOpen={outlineOpen}
         rightPanel={rightPanel}
         activeProvider={activeProvider}
+        wordCount={wordCount}
         onOpenPdf={() => {
           void handleOpenDialog();
         }}
         onCloseBook={() => {
           void handleCloseBook();
         }}
-        onGoToPage={handleGoToPage}
-        onSetCustomZoom={handleSetCustomZoom}
-        onSetFitWidth={handleSetFitWidth}
+        onOpenPalette={() => {
+          setSelection(null);
+          setPaletteOpen(true);
+        }}
         onToggleOutline={() => setOutlineOpen((v) => !v)}
         onToggleRightPanel={handleToggleRightPanel}
         onOpenAISettings={() => setSettingsOpen(true)}
@@ -479,24 +594,44 @@ export const App: React.FC = () => {
                 <OutlineSidebar
                   outline={activeDoc.outline}
                   currentPage={currentPage}
+                  chapter={chapter}
                   onSelectPage={handleGoToPage}
                 />
               )}
-              <PdfViewer
-                docKey={activeDoc.docKey}
-                fileName={activeDoc.fileName}
-                filePath={activeDoc.filePath}
-                pdfDoc={activeDoc.pdfDoc}
-                defaultPageSize={activeDoc.defaultPageSize}
-                initialPage={activeDoc.initialPage}
-                currentPage={currentPage}
-                zoomMode={zoomMode}
-                zoomScale={zoomScale}
-                scrollRequest={scrollRequest}
-                onPageChange={setCurrentPage}
-                onComputedFitScale={handleComputedFitScale}
-                onTextSelected={setSelection}
-              />
+              <div className="viewer-area">
+                <PdfViewer
+                  docKey={activeDoc.docKey}
+                  fileName={activeDoc.fileName}
+                  filePath={activeDoc.filePath}
+                  pdfDoc={activeDoc.pdfDoc}
+                  defaultPageSize={activeDoc.defaultPageSize}
+                  initialPage={activeDoc.initialPage}
+                  currentPage={currentPage}
+                  zoomMode={zoomMode}
+                  zoomScale={zoomScale}
+                  scrollRequest={scrollRequest}
+                  onPageChange={setCurrentPage}
+                  onComputedFitScale={handleComputedFitScale}
+                  onTextSelected={setSelection}
+                  vocabNonce={vocabRefreshNonce}
+                  figureSelectActive={figureSelectActive}
+                  onFigureCaptured={handleFigureCaptured}
+                  onFigureCancel={handleFigureCancel}
+                />
+                <ReaderDock
+                  currentPage={currentPage}
+                  totalPages={activeDoc.pdfDoc.numPages}
+                  zoomMode={zoomMode}
+                  zoomScale={zoomScale}
+                  theme={pageTheme}
+                  focusMode={focusMode}
+                  onGoToPage={handleGoToPage}
+                  onSetCustomZoom={handleSetCustomZoom}
+                  onSetFitWidth={handleSetFitWidth}
+                  onSetTheme={setPageTheme}
+                  onToggleFocus={toggleFocus}
+                />
+              </div>
             </>
           ) : (
             <WelcomeScreen
@@ -514,35 +649,48 @@ export const App: React.FC = () => {
             />
           )}
 
-          {rightPanel === "ask-ai" && activeDoc && (
-            <AskAIPanel
-              pdfDoc={activeDoc.pdfDoc}
-              currentPage={currentPage}
-              aiState={aiState}
-              attachedSelection={attachedChatSelection}
-              onClearAttachedSelection={() => setAttachedChatSelection(null)}
-              onOpenSettings={() => setSettingsOpen(true)}
-              onClose={() => setRightPanel("none")}
-            />
-          )}
+          <div className="reader-panels">
+            {rightPanel === "ask-ai" && activeDoc && (
+              <AskAIPanel
+                pdfDoc={activeDoc.pdfDoc}
+                currentPage={currentPage}
+                aiState={aiState}
+                attachedSelection={attachedChatSelection}
+                onClearAttachedSelection={() => setAttachedChatSelection(null)}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onClose={() => setRightPanel("none")}
+                attachedImage={attachedImage}
+                onClearAttachedImage={() => setAttachedImage(null)}
+                onRequestFigureSelect={() => {
+                  setSelection(null);
+                  setFigureSelectActive(true);
+                }}
+                documentTitle={activeDoc.fileName}
+                documentPath={activeDoc.filePath}
+                onWordSaved={bumpVocab}
+                onGoToPage={handleGoToPage}
+              />
+            )}
 
-          {rightPanel === "vocab" && (
-            <VocabularyDrawer
-              currentDocumentTitle={activeDoc?.fileName ?? null}
-              refreshNonce={vocabRefreshNonce}
-              onJumpToWord={(word) => {
-                void handleJumpToWord(word);
-              }}
-              onOpenExport={(selectedIds, availableBooks) =>
-                setExportModalState({
-                  open: true,
-                  selectedIds,
-                  availableBooks,
-                })
-              }
-              onClose={() => setRightPanel("none")}
-            />
-          )}
+            {rightPanel === "vocab" && (
+              <VocabularyDrawer
+                currentDocumentTitle={activeDoc?.fileName ?? null}
+                refreshNonce={vocabRefreshNonce}
+                onJumpToWord={(word) => {
+                  void handleJumpToWord(word);
+                }}
+                onOpenExport={(selectedIds, availableBooks) =>
+                  setExportModalState({
+                    open: true,
+                    selectedIds,
+                    availableBooks,
+                  })
+                }
+                onClose={() => setRightPanel("none")}
+                onWordsChanged={bumpVocab}
+              />
+            )}
+          </div>
         </div>
       )}
 
@@ -553,7 +701,20 @@ export const App: React.FC = () => {
           onClose={() => setSelection(null)}
           onOpenSettings={() => setSettingsOpen(true)}
           onAskAIAboutSelection={handleAskAIAboutSelection}
-          onWordSaved={() => setVocabRefreshNonce((n) => n + 1)}
+          onWordSaved={bumpVocab}
+        />
+      )}
+
+      {paletteOpen && (
+        <CommandPalette
+          commands={paletteCommands}
+          outline={activeDoc?.outline ?? []}
+          totalPages={activeDoc?.pdfDoc.numPages ?? 0}
+          onGoToPage={handleGoToPage}
+          onJumpToWord={(word) => {
+            void handleJumpToWord(word);
+          }}
+          onClose={() => setPaletteOpen(false)}
         />
       )}
 

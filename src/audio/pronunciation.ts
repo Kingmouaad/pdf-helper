@@ -4,9 +4,13 @@ import type { KokoroVoiceId } from "./voices";
 let activeAudio: HTMLAudioElement | null = null;
 let activeObjectUrl: string | null = null;
 let speakGeneration = 0;
+// Settles the clip being awaited: pause() alone never fires "ended".
+let releaseActive: (() => void) | null = null;
 
 export function stopPronunciation(): void {
   speakGeneration += 1;
+  releaseActive?.();
+  releaseActive = null;
   if (activeAudio) {
     activeAudio.pause();
     activeAudio.currentTime = 0;
@@ -36,7 +40,7 @@ function pickEnglishVoice(): SpeechSynthesisVoice | null {
   );
 }
 
-function speakWithBrowserTTS(text: string): boolean {
+function speakWithBrowserTTS(text: string, onEnd?: () => void): boolean {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) {
     return false;
   }
@@ -53,6 +57,7 @@ function speakWithBrowserTTS(text: string): boolean {
     utterance.voice = voice;
   }
 
+  if (onEnd) utterance.onend = utterance.onerror = onEnd;
   window.speechSynthesis.speak(utterance);
   return true;
 }
@@ -66,6 +71,7 @@ async function playBlob(blob: Blob, generation: number): Promise<void> {
   activeAudio = audio;
 
   await new Promise<void>((resolve, reject) => {
+    releaseActive = resolve;
     audio.onended = () => {
       if (activeAudio === audio) {
         activeAudio = null;
@@ -135,4 +141,59 @@ export async function playPronunciation(
   }
 
   return speakWithBrowserTTS(clean) ? "tts" : "unavailable";
+}
+
+/**
+ * Cut text into speakable chunks, one sentence each (long ones are cut at a space).
+ * Kokoro speaks English only, so Arabic script is removed.
+ */
+export function splitSentences(text: string, max = 300): string[] {
+  const english = text.replace(
+    /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+/g,
+    " "
+  );
+  const pieces = new RegExp(`.{1,${max}}(?=\\s|$)|.{1,${max}}`, "g");
+  return Array.from(
+    new Intl.Segmenter("en", { granularity: "sentence" }).segment(english),
+    ({ segment }) => segment.replace(/\s+/g, " ").trim()
+  )
+    .flatMap((sentence) => sentence.match(pieces) ?? [])
+    .map((chunk) => chunk.trim())
+    .filter((chunk) => /[A-Za-z0-9]/.test(chunk));
+}
+
+/**
+ * Read long text sentence by sentence, synthesizing one ahead so it starts quickly.
+ * stopPronunciation() cancels the whole queue. Returns false if nothing could be spoken.
+ */
+export async function speakSentences(text: string): Promise<boolean> {
+  stopPronunciation();
+  const generation = speakGeneration;
+  const chunks = splitSentences(text);
+  const voice = getCurrentVoice();
+  const synthesize = (i: number) => {
+    const blob = synthesizeWithKokoro(chunks[i], voice);
+    blob.catch(() => {}); // handled when awaited; a stopped queue never awaits it
+    return blob;
+  };
+
+  let next = chunks.length ? synthesize(0) : null;
+  for (let i = 0; next; i++) {
+    try {
+      const blob = await next;
+      if (generation !== speakGeneration) return true;
+      next = i + 1 < chunks.length ? synthesize(i + 1) : null;
+      await playBlob(blob, generation);
+      if (generation !== speakGeneration) return true;
+    } catch (err) {
+      if (generation !== speakGeneration) return true;
+      console.warn("Kokoro playback failed, falling back:", err);
+      return new Promise<boolean>((resolve) => {
+        releaseActive = () => resolve(true);
+        const rest = chunks.slice(i).join(" ");
+        if (!speakWithBrowserTTS(rest, () => resolve(true))) resolve(false);
+      });
+    }
+  }
+  return chunks.length > 0;
 }

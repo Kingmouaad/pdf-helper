@@ -1,0 +1,125 @@
+/* Ink underlines (CSS Custom Highlight API) and margin notes. Colors come from --mark-*. */
+::highlight(hashiya-new) {
+  text-decoration: underline 3px var(--mark-strong, #9e3b23);
+}
+::highlight(hashiya-learning) {
+  text-decoration: underline 2px var(--mark-mid, #8c5443);
+}
+::highlight(hashiya-faint) {
+  text-decoration: underline 1px var(--mark-faint, #6f6a62);
+}
+
+.hashiya-note {
+  position: absolute;
+  z-index: 3;
+  user-select: none;
+  --ink: var(--mark-strong, #9e3b23);
+}
+.hashiya-learning {
+  --ink: var(--mark-mid, #8c5443);
+}
+.hashiya-faint {
+  --ink: var(--mark-faint, #6f6a62);
+}
+.hashiya-note:hover,
+.hashiya-note:focus-within,
+.hashiya-note.is-open {
+  z-index: 5;
+}
+
+.hashiya-text {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0 6px 0 0;
+  border: 0;
+  border-right: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-family: var(--font-arabic);
+  line-height: 1.6;
+  text-align: start;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+.hashiya-new .hashiya-text {
+  font-weight: 700;
+}
+
+/* Narrow margin: nothing is drawn; the (still focusable) box sits over the word. */
+.hashiya-hidden {
+  pointer-events: none;
+}
+.hashiya-hidden .hashiya-text {
+  border: 0;
+  color: transparent;
+}
+
+.hashiya-card {
+  position: absolute;
+  top: 100%;
+  visibility: hidden;
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-pop);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hashiya-up .hashiya-card {
+  top: auto;
+  bottom: 100%;
+}
+.hashiya-note:not(.hashiya-hidden):hover .hashiya-card,
+.hashiya-note:focus-within .hashiya-card,
+.hashiya-note.is-open .hashiya-card {
+  visibility: visible;
+}
+.hashiya-card > div {
+  width: 100%;
+}
+.hashiya-card .hashiya-meta {
+  color: var(--text-secondary);
+}
+.hashiya-card .hashiya-sentence {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  font-family: var(--font-serif);
+}
+.hashiya-card button {
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.hashiya-card button:hover {
+  background: var(--bg-surface-hover);
+}
+
+.figure-select {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.figure-box {
+  position: absolute;
+  border: 2px dashed var(--accent);
+  background: var(--accent-soft);
+}
