@@ -81,15 +81,33 @@ export function prefetchKokoroModel(): void {
   })();
 }
 
-export async function synthesizeWithKokoro(
+// Generated audio is kept, so hearing something again is instant. Lasts until the app closes.
+// ponytail: the last 100 clips in memory (under ~200 MB); save to disk if it must survive a restart.
+const clips = new Map<string, Promise<Blob>>();
+const MAX_CLIPS = 100;
+
+export function synthesizeWithKokoro(
   text: string,
   voice: KokoroVoiceId = currentVoice
 ): Promise<Blob> {
+  const key = `${voice}\n${text}`;
+  let clip = clips.get(key);
+  if (!clip) {
+    clip = generateClip(text, voice);
+    clip.catch(() => clips.delete(key)); // a failure must be retried next time
+  }
+  clips.delete(key); // re-inserted last, so the first key is the least recently used
+  clips.set(key, clip);
+  if (clips.size > MAX_CLIPS) clips.delete(clips.keys().next().value!);
+  return clip;
+}
+
+async function generateClip(text: string, voice: KokoroVoiceId): Promise<Blob> {
   const result = await window.pdfReaderAPI.synthesizeSpeech(text, voice);
   applySnapshot({
     status: "ready",
     error: null,
-    voice: result.voice,
+    voice: currentVoice,
   });
   // Copy into a plain typed array — IPC may hand back a Node Buffer-like view.
   const bytes = new Uint8Array(result.wav);

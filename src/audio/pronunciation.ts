@@ -163,37 +163,39 @@ export function splitSentences(text: string, max = 300): string[] {
 }
 
 /**
- * Read long text sentence by sentence, synthesizing one ahead so it starts quickly.
- * stopPronunciation() cancels the whole queue. Returns false if nothing could be spoken.
+ * Read long text in one go: every sentence is prepared first, then they play back to back.
+ * (Sentence by sentence because the model silently cuts off long input.)
+ * stopPronunciation() cancels it. Returns false if nothing could be spoken.
  */
-export async function speakSentences(text: string): Promise<boolean> {
+export async function speakSentences(
+  text: string,
+  onProgress?: (ready: number, total: number) => void
+): Promise<boolean> {
   stopPronunciation();
   const generation = speakGeneration;
   const chunks = splitSentences(text);
   const voice = getCurrentVoice();
-  const synthesize = (i: number) => {
-    const blob = synthesizeWithKokoro(chunks[i], voice);
-    blob.catch(() => {}); // handled when awaited; a stopped queue never awaits it
-    return blob;
-  };
-
-  let next = chunks.length ? synthesize(0) : null;
-  for (let i = 0; next; i++) {
-    try {
-      const blob = await next;
+  let i = 0;
+  try {
+    const clips: Blob[] = [];
+    for (const chunk of chunks) {
+      onProgress?.(clips.length, chunks.length);
+      clips.push(await synthesizeWithKokoro(chunk, voice));
       if (generation !== speakGeneration) return true;
-      next = i + 1 < chunks.length ? synthesize(i + 1) : null;
-      await playBlob(blob, generation);
-      if (generation !== speakGeneration) return true;
-    } catch (err) {
-      if (generation !== speakGeneration) return true;
-      console.warn("Kokoro playback failed, falling back:", err);
-      return new Promise<boolean>((resolve) => {
-        releaseActive = () => resolve(true);
-        const rest = chunks.slice(i).join(" ");
-        if (!speakWithBrowserTTS(rest, () => resolve(true))) resolve(false);
-      });
     }
+    onProgress?.(clips.length, chunks.length);
+    for (; i < clips.length; i++) {
+      await playBlob(clips[i], generation);
+      if (generation !== speakGeneration) return true;
+    }
+  } catch (err) {
+    if (generation !== speakGeneration) return true;
+    console.warn("Kokoro playback failed, falling back:", err);
+    return new Promise<boolean>((resolve) => {
+      releaseActive = () => resolve(true);
+      const rest = chunks.slice(i).join(" ");
+      if (!speakWithBrowserTTS(rest, () => resolve(true))) resolve(false);
+    });
   }
   return chunks.length > 0;
 }

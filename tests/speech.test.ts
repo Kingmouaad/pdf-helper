@@ -1,5 +1,51 @@
-import { describe, expect, it } from "vitest";
-import { splitSentences } from "../src/audio/pronunciation";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { synthesizeWithKokoro } from "../src/audio/kokoroTts";
+import { speakSentences, splitSentences } from "../src/audio/pronunciation";
+
+const events: string[] = [];
+const synthesizeSpeech = vi.fn(async (text: string, voice: string) => {
+  events.push(`make ${text}`);
+  return { wav: new Uint8Array(4), voice };
+});
+
+function fakeApp() {
+  events.length = 0;
+  synthesizeSpeech.mockClear();
+  vi.stubGlobal("window", { pdfReaderAPI: { synthesizeSpeech } });
+  vi.stubGlobal(
+    "Audio",
+    class {
+      onended?: () => void;
+      async play() {
+        events.push("play");
+        queueMicrotask(() => this.onended?.());
+      }
+      pause() {}
+    }
+  );
+}
+
+describe("voice playback", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("prepares the whole answer before playing, and replays it from the cache", async () => {
+    fakeApp();
+    await speakSentences("One. Two.");
+    expect(events).toEqual(["make One.", "make Two.", "play", "play"]);
+
+    events.length = 0;
+    await speakSentences("One. Two.");
+    expect(events).toEqual(["play", "play"]);
+  });
+
+  it("does not cache a failure", async () => {
+    fakeApp();
+    synthesizeSpeech.mockRejectedValueOnce(new Error("boom"));
+    await expect(synthesizeWithKokoro("Three.")).rejects.toThrow("boom");
+    await synthesizeWithKokoro("Three.");
+    expect(synthesizeSpeech).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("splitSentences", () => {
   it("splits by sentence and line", () => {

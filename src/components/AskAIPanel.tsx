@@ -114,6 +114,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
   const [input, setInput] = useState("");
   const [readAloud, setReadAloud] = useState(loadReadAloud);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const activeRequestIdRef = useRef<string | null>(null);
@@ -137,15 +138,19 @@ const Panel: React.FC<AskAIPanelProps> = ({
     speakRunRef.current += 1;
     stopPronunciation();
     setSpeakingId(null);
+    setPreparing(null);
   };
 
   const speak = async (id: string, text: string) => {
     const run = ++speakRunRef.current;
     setSpeakingId(id);
     setVoiceError(null);
-    const spoken = await speakSentences(text).catch(() => false);
+    const spoken = await speakSentences(text, (ready, total) => {
+      if (run === speakRunRef.current) setPreparing(ready < total ? `${ready + 1}/${total}` : null);
+    }).catch(() => false);
     if (run !== speakRunRef.current) return;
     setSpeakingId(null);
+    setPreparing(null);
     if (!spoken) setVoiceError("Nothing could be read aloud. The voice reads English only.");
   };
 
@@ -535,7 +540,11 @@ const Panel: React.FC<AskAIPanelProps> = ({
                       }
                     >
                       <Icon name={speakingId === t.id ? "stop" : "speaker"} />
-                      {speakingId === t.id ? "Stop" : "Listen"}
+                      {speakingId !== t.id
+                        ? "Listen"
+                        : preparing
+                          ? `Preparing voice ${preparing} · Stop`
+                          : "Stop"}
                     </button>
                     <button
                       type="button"
