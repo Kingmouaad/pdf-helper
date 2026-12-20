@@ -18,7 +18,7 @@ import { FreeDictionaryProvider } from "./dictionary/freeDictionaryProvider";
 import { WikipediaTranslatorProvider } from "./dictionary/wikipediaProvider";
 import { PdfExporter } from "./export/exporter";
 import { ReadingStateStore } from "./stateStore";
-import { KokoroService } from "./tts/kokoroService";
+import { TtsClient } from "./tts/ttsClient";
 import { SqliteWordRepository } from "./vocab/sqliteWordRepository";
 
 let mainWindow: BrowserWindow | null = null;
@@ -28,7 +28,7 @@ let wikipediaProvider: WikipediaTranslatorProvider;
 let providerRegistry: ProviderRegistry;
 let wordRepository: SqliteWordRepository;
 let pdfExporter: PdfExporter;
-let kokoroService: KokoroService;
+let ttsClient: TtsClient;
 
 const activeAbortControllers = new Map<string, AbortController>();
 
@@ -332,21 +332,14 @@ function registerIpcHandlers(): void {
     pdfExporter.export(options, mainWindow)
   );
 
-  /* ---- Local Kokoro TTS (main process) ---- */
-  ipcMain.handle("tts:status", async () => kokoroService.getSnapshot());
+  /* ---- Local Kokoro TTS (its own process) ---- */
+  ipcMain.handle("tts:status", async () => ttsClient.getSnapshot());
 
   ipcMain.handle("tts:set-voice", async (_event, voice: string) =>
-    kokoroService.setVoice(typeof voice === "string" ? voice : "")
+    ttsClient.setVoice(typeof voice === "string" ? voice : "")
   );
 
-  ipcMain.handle("tts:prefetch", async () => {
-    try {
-      await kokoroService.ensureModel();
-    } catch {
-      // snapshot carries error
-    }
-    return kokoroService.getSnapshot();
-  });
+  ipcMain.handle("tts:prefetch", async () => ttsClient.prefetch());
 
   ipcMain.handle(
     "tts:synthesize",
@@ -354,7 +347,7 @@ function registerIpcHandlers(): void {
       if (typeof text !== "string" || !text.trim()) {
         throw new Error("Nothing to speak.");
       }
-      return kokoroService.synthesize(
+      return ttsClient.synthesize(
         text,
         typeof voice === "string" ? voice : undefined
       );
@@ -373,7 +366,7 @@ void app.whenReady().then(() => {
   );
   wordRepository = new SqliteWordRepository(userDataDir);
   pdfExporter = new PdfExporter(wordRepository);
-  kokoroService = new KokoroService(
+  ttsClient = new TtsClient(
     app.isPackaged ? path.join(userDataDir, "tts-models") : undefined
   ); // model loads lazily; the renderer warms it when idle
 

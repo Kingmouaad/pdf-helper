@@ -55,7 +55,7 @@ export async function ensureModelFile(file: string): Promise<void> {
 }
 
 /**
- * Runs Kokoro in the Electron main process (Node CPU backend).
+ * Runs Kokoro on the Node CPU backend. Lives in the voice process (ttsWorker.ts).
  * The renderer WebGPU/WASM path is unreliable in Electron, which is why
  * voice loading showed the red "!" error in the UI.
  */

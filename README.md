@@ -114,7 +114,11 @@ Standard Electron split. The renderer is sandboxed (`contextIsolation: true`, `n
                 │  ipcMain.handle(...)
 ┌───────────────┴──────────────── Main process (Node) ──────────────────────┐
 │  stateStore · sqliteWordRepository · dictionary · AI providerRegistry ·    │
-│  exporter · kokoroService                                                  │
+│  exporter · ttsClient                                                      │
+└───────────────┬────────────────────────────────────────────────────────────┘
+                │  messages
+┌───────────────┴──────────────── Voice process ─────────────────────────────┐
+│  ttsWorker · kokoroService (separate so speech never freezes the app)      │
 └────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -127,7 +131,7 @@ electron/             Main process
   dictionary/         Free Dictionary + Wikipedia translator
   ai/                 Provider registry, OpenAI-compatible + LM Studio providers, secret store
   export/             PDF / CSV exporter
-  tts/                Kokoro text-to-speech service
+  tts/                Kokoro text-to-speech, run in its own process
 src/                  Renderer
   App.tsx             State orchestration (document, panels, persistence)
   components/         UI components
