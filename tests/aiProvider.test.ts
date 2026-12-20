@@ -365,3 +365,44 @@ describe("ProviderRegistry", () => {
     expect(snap.providers[0]?.type).toBe("lm-studio-v1");
   });
 });
+
+describe("ProviderRegistry.runTool privacy", () => {
+  it("never falls back from a local model to a cloud one with a page picture", async () => {
+    const dir = await makeTempDir();
+    const hosts: string[] = [];
+    const mockFetch: typeof fetch = async (input) => {
+      hosts.push(new URL(String(input)).host);
+      return new Response("model cannot read images", { status: 400 });
+    };
+    const registry = new ProviderRegistry(dir, new MemorySecretStore(), mockFetch, {
+      seedDefaultLocal: false,
+    });
+    await registry.saveProvider({
+      id: "local-1",
+      label: "Local",
+      kind: "local",
+      baseUrl: "http://localhost:11434/v1",
+      model: "llama3",
+    });
+    await registry.saveProvider({
+      id: "cloud-1",
+      label: "Cloud",
+      kind: "cloud",
+      baseUrl: "https://cloud.example/v1",
+      model: "vision",
+    });
+    await registry.setActiveProvider("local-1");
+
+    await expect(
+      registry.runTool({
+        tool: "explain-figure",
+        pageContext: "Figure 1",
+        pageNumber: 1,
+        imageDataUrl: "data:image/png;base64,iVBORw0KGgo=",
+        targetLanguage: "ar",
+      })
+    ).rejects.toThrow();
+    expect(hosts).not.toContain("cloud.example");
+    expect(hosts).toContain("localhost:11434");
+  });
+});

@@ -2,8 +2,9 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type {
-  AIProvider,
   AIStateSnapshot,
+  AIToolRequest,
+  AIToolResponse,
   AppSettings,
   ChatRequest,
   ContextExplanation,
@@ -14,8 +15,12 @@ import type {
   ProviderSummary,
   SaveProviderInput,
 } from "../../src/shared/types";
+import { runToolWithProvider, validateToolRequest } from "./aiTools";
 import { fetchLmStudioModels, LMStudioV1Provider } from "./lmStudioV1Provider";
-import { OpenAICompatibleProvider } from "./openaiCompatibleProvider";
+import {
+  OpenAICompatibleProvider,
+  VISION_ERROR,
+} from "./openaiCompatibleProvider";
 import type { SecretStorageBackend } from "./secretStore";
 
 interface StoredAIConfig {
@@ -328,7 +333,7 @@ export class ProviderRegistry {
 
   private async instantiateProvider(
     config: ProviderConfig
-  ): Promise<AIProvider> {
+  ): Promise<LMStudioV1Provider | OpenAICompatibleProvider> {
     const apiKey = config.apiKeyRef
       ? (await this.secretStore.getSecret(config.apiKeyRef)) ?? undefined
       : undefined;
@@ -407,11 +412,11 @@ export class ProviderRegistry {
       const config = candidates[i];
       const provider = await this.instantiateProvider(config);
       try {
-        const explanation =
-          provider instanceof LMStudioV1Provider ||
-          provider instanceof OpenAICompatibleProvider
-            ? await provider.explainInContext(req, signal, onStreamChunk)
-            : await provider.explainInContext(req, signal);
+        const explanation = await provider.explainInContext(
+          req,
+          signal,
+          onStreamChunk
+        );
 
         this.explainCache.set(cacheKey, {
           explanation,
@@ -443,6 +448,59 @@ export class ProviderRegistry {
     }
 
     throw new Error(`All AI providers failed (${errors.join("; ")})`);
+  }
+
+  async runTool(
+    input: AIToolRequest,
+    signal?: AbortSignal
+  ): Promise<AIToolResponse> {
+    const req = validateToolRequest(input);
+    await this.ensureLoaded();
+    let candidates = this.getOrderedProviderConfigs();
+    if (candidates.length === 0) {
+      throw new Error(
+        "No AI providers configured. Add a local or cloud provider in AI Settings."
+      );
+    }
+    // Privacy: a page picture meant for a local model never falls back to a cloud one.
+    if (req.tool === "explain-figure" && candidates[0].kind === "local") {
+      candidates = candidates.filter((p) => p.kind === "local");
+    }
+
+    const errors: string[] = [];
+    let onlyVisionErrors = true;
+    for (let i = 0; i < candidates.length; i++) {
+      if (signal?.aborted) {
+        throw new DOMException("Aborted", "AbortError");
+      }
+      const config = candidates[i];
+      const provider = await this.instantiateProvider(config);
+      try {
+        const result = await runToolWithProvider(provider, req, signal);
+        return {
+          result,
+          providerLabel: config.label,
+          providerKind: config.kind,
+          fallbackUsed: i > 0,
+        };
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") {
+          throw err;
+        }
+        if (signal?.aborted) {
+          throw new DOMException("Aborted", "AbortError");
+        }
+        const msg = err instanceof Error ? err.message : String(err);
+        onlyVisionErrors &&= msg === VISION_ERROR;
+        errors.push(`${config.label}: ${msg}`);
+      }
+    }
+
+    throw new Error(
+      onlyVisionErrors
+        ? VISION_ERROR
+        : `All AI providers failed (${errors.join("; ")})`
+    );
   }
 
   async *streamChat(

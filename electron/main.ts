@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type {
+  AIToolRequest,
   ChatRequest,
   DocumentReadingState,
   ExplainRequest,
@@ -229,6 +230,19 @@ function registerIpcHandlers(): void {
             }
           }
         );
+      } finally {
+        activeAbortControllers.delete(requestId);
+      }
+    }
+  );
+
+  ipcMain.handle(
+    "ai:run-tool",
+    async (_event, requestId: string, req: AIToolRequest) => {
+      const controller = new AbortController();
+      activeAbortControllers.set(requestId, controller);
+      try {
+        return await providerRegistry.runTool(req, controller.signal);
       } finally {
         activeAbortControllers.delete(requestId);
       }

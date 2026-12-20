@@ -196,6 +196,38 @@ export interface AIStateSnapshot {
   providers: ProviderSummary[];
 }
 
+/* ---------- AI tools (structured answers rendered as cards) ---------- */
+
+export type AIToolName = "explain-figure" | "simplify" | "quiz" | "draw";
+
+export interface AIToolRequest {
+  tool: AIToolName;
+  pageContext: string;
+  pageNumber: number;
+  selection?: string;
+  /** PNG data URL of the boxed page region; required for "explain-figure". */
+  imageDataUrl?: string;
+  targetLanguage: string;
+}
+
+export interface AITerm {
+  term: string;
+  translation: string;
+}
+
+export type AIToolResult =
+  | { tool: "explain-figure"; summary: string; points: string[]; translation: string; terms: AITerm[] }
+  | { tool: "simplify"; original: string; plain: string; translation: string }
+  | { tool: "quiz"; question: string; options: string[]; correctIndex: number; explanation: string }
+  | { tool: "draw"; title: string; steps: Array<{ label: string; note?: string; ok?: boolean }> };
+
+export interface AIToolResponse {
+  result: AIToolResult;
+  providerLabel: string;
+  providerKind: "local" | "cloud";
+  fallbackUsed: boolean;
+}
+
 /* ---------- Milestone 6: Vocabulary Repository ---------- */
 
 export interface SavedWord {
@@ -301,6 +333,9 @@ export interface PdfReaderAPI {
   ) => Promise<ExplainResult>;
   cancelAIRequest: (requestId: string) => Promise<void>;
   onExplainStream: (callback: (event: ExplainStreamEvent) => void) => () => void;
+
+  // AI tools. Cancel with cancelAIRequest(requestId).
+  runAITool: (requestId: string, req: AIToolRequest) => Promise<AIToolResponse>;
 
   // Milestone 5: Ask AI Chat
   startChat: (requestId: string, req: ChatRequest) => Promise<void>;

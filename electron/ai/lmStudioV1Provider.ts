@@ -11,6 +11,8 @@ import {
   buildExplainMessages,
   parseAndValidateContextExplanation,
   ProviderHttpError,
+  VISION_ERROR,
+  type ToolPrompt,
 } from "./openaiCompatibleProvider";
 
 export function normalizeLmStudioRootUrl(baseUrl: string): string {
@@ -28,6 +30,7 @@ interface LmStudioModelsResponse {
     display_name?: string;
     params_string?: string | null;
     loaded_instances?: Array<{ id?: string }>;
+    capabilities?: { vision?: boolean };
   }>;
 }
 
@@ -133,7 +136,7 @@ export async function fetchLmStudioModels(
   apiKey?: string,
   fetchImpl: typeof fetch = fetch,
   signal?: AbortSignal
-): Promise<LocalModelInfo[]> {
+): Promise<Array<LocalModelInfo & { vision?: boolean }>> {
   const root = normalizeLmStudioRootUrl(baseUrl);
   const headers: Record<string, string> = {};
   if (apiKey) {
@@ -167,6 +170,7 @@ export async function fetchLmStudioModels(
       displayName: m.display_name || m.key!,
       loaded: Array.isArray(m.loaded_instances) && m.loaded_instances.length > 0,
       paramsString: m.params_string ?? undefined,
+      vision: m.capabilities?.vision,
     }));
 }
 
@@ -266,6 +270,50 @@ export class LMStudioV1Provider implements AIProvider {
     return res;
   }
 
+  private async readMessage(res: Response): Promise<string> {
+    const rawBody = await res.text();
+    if (!rawBody.trim()) {
+      throw new Error(`Empty response body from ${this.label}`);
+    }
+    const json = JSON.parse(rawBody) as LmStudioChatResponse;
+    const msgItem = json.output?.find((o) => o.type === "message") ?? json.output?.[0];
+    return msgItem?.content ?? "";
+  }
+
+  /** One non-streaming completion for the AI tools. */
+  async complete(prompt: ToolPrompt, signal?: AbortSignal): Promise<string> {
+    const modelId = await this.resolveModelId(signal);
+    if (prompt.imageDataUrl) {
+      const models = await fetchLmStudioModels(
+        this.rootUrl,
+        this.apiKey,
+        this.fetchImpl,
+        signal
+      );
+      if (models.find((m) => m.key === modelId)?.vision === false) {
+        throw new Error(VISION_ERROR);
+      }
+    }
+
+    const res = await this.postChat(
+      {
+        model: modelId,
+        system_prompt: prompt.system,
+        input: prompt.imageDataUrl
+          ? [
+              { type: "text", content: prompt.user },
+              { type: "image", data_url: prompt.imageDataUrl },
+            ]
+          : prompt.user,
+        stream: false,
+        temperature: 0.2,
+        reasoning: "off",
+      },
+      signal
+    );
+    return this.readMessage(res);
+  }
+
   async explainInContext(
     req: ExplainRequest,
     signal?: AbortSignal,
@@ -303,13 +351,7 @@ export class LMStudioV1Provider implements AIProvider {
           onStreamChunk?.(chunk, rawContent);
         }
       } else {
-        const rawBody = await res.text();
-        if (!rawBody.trim()) {
-          throw new Error(`Empty response body from ${this.label}`);
-        }
-        const json = JSON.parse(rawBody) as LmStudioChatResponse;
-        const msgItem = json.output?.find((o) => o.type === "message") ?? json.output?.[0];
-        rawContent = msgItem?.content ?? "";
+        rawContent = await this.readMessage(res);
         if (rawContent && onStreamChunk) {
           onStreamChunk(rawContent, rawContent);
         }

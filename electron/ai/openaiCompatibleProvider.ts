@@ -20,7 +20,30 @@ export function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, "");
 }
 
-function extractJsonCandidates(raw: string): string[] {
+export const VISION_ERROR =
+  "This model can't read pictures. Pick a vision model in AI Settings.";
+
+export interface ToolPrompt {
+  system: string;
+  user: string;
+  imageDataUrl?: string;
+}
+
+type RequestMessage = {
+  role: "system" | "user" | "assistant";
+  content:
+    | string
+    | Array<
+        | { type: "text"; text: string }
+        | { type: "image_url"; image_url: { url: string } }
+      >;
+};
+
+export function languageLabel(code: string): string {
+  return code === "ar" ? "Arabic (ar)" : code;
+}
+
+export function extractJsonCandidates(raw: string): string[] {
   const candidates: string[] = [];
 
   // 1. Check fenced ```json ... ``` blocks first
@@ -155,10 +178,7 @@ export function parseAndValidateContextExplanation(
 export function buildExplainMessages(
   req: ExplainRequest
 ): Array<{ role: "system" | "user" | "assistant"; content: string }> {
-  const langLabel =
-    req.targetLanguage === "ar"
-      ? "Arabic (ar)"
-      : req.targetLanguage;
+  const langLabel = languageLabel(req.targetLanguage);
 
   const systemPrompt = [
     "You are a precise English vocabulary tutor helping a reader of technical English books.",
@@ -304,7 +324,7 @@ export class OpenAICompatibleProvider implements AIProvider {
   }
 
   private async requestChatCompletions(
-    messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
+    messages: RequestMessage[],
     options: { stream: boolean; temperature: number; maxTokens?: number },
     signal?: AbortSignal
   ): Promise<Response> {
@@ -342,6 +362,46 @@ export class OpenAICompatibleProvider implements AIProvider {
     return res;
   }
 
+  private async readCompletion(res: Response): Promise<string> {
+    const rawBody = await res.text();
+    if (!rawBody.trim()) {
+      throw new Error(`Empty response body from ${this.label}`);
+    }
+    const json = JSON.parse(rawBody) as {
+      error?: string | { message?: string };
+      choices?: Array<{ message?: { content?: string } }>;
+    };
+    if (json.error) {
+      const msg =
+        typeof json.error === "string"
+          ? json.error
+          : json.error.message || JSON.stringify(json.error);
+      throw new Error(`${this.label}: ${msg}`);
+    }
+    return json.choices?.[0]?.message?.content ?? "";
+  }
+
+  /** One non-streaming completion for the AI tools. */
+  async complete(prompt: ToolPrompt, signal?: AbortSignal): Promise<string> {
+    const res = await this.requestChatCompletions(
+      [
+        { role: "system", content: prompt.system },
+        {
+          role: "user",
+          content: prompt.imageDataUrl
+            ? [
+                { type: "text", text: prompt.user },
+                { type: "image_url", image_url: { url: prompt.imageDataUrl } },
+              ]
+            : prompt.user,
+        },
+      ],
+      { stream: false, temperature: 0.2 },
+      signal
+    );
+    return this.readCompletion(res);
+  }
+
   async explainInContext(
     req: ExplainRequest,
     signal?: AbortSignal,
@@ -372,22 +432,7 @@ export class OpenAICompatibleProvider implements AIProvider {
           onStreamChunk?.(chunk, rawContent);
         }
       } else {
-        const rawBody = await res.text();
-        if (!rawBody.trim()) {
-          throw new Error(`Empty response body from ${this.label}`);
-        }
-        const json = JSON.parse(rawBody) as {
-          error?: string | { message?: string };
-          choices?: Array<{ message?: { content?: string } }>;
-        };
-        if (json.error) {
-          const msg =
-            typeof json.error === "string"
-              ? json.error
-              : json.error.message || JSON.stringify(json.error);
-          throw new Error(`${this.label}: ${msg}`);
-        }
-        rawContent = json.choices?.[0]?.message?.content ?? "";
+        rawContent = await this.readCompletion(res);
         if (rawContent && onStreamChunk) {
           onStreamChunk(rawContent, rawContent);
         }

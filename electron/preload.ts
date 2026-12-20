@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type {
+  AIToolRequest,
   ChatRequest,
   ChatStreamEvent,
   DocumentReadingState,
@@ -57,6 +58,9 @@ const api: PdfReaderAPI = {
       ipcRenderer.removeListener("ai:explain-stream", listener);
     };
   },
+
+  runAITool: (requestId: string, req: AIToolRequest) =>
+    ipcRenderer.invoke("ai:run-tool", requestId, req),
 
   startChat: (requestId: string, req: ChatRequest) =>
     ipcRenderer.invoke("ai:chat-start", requestId, req),
