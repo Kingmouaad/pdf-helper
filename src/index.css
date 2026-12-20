@@ -1,17 +1,20 @@
 :root {
   color-scheme: dark;
-  --bg-app: #101216;
-  --bg-surface: #181b21;
+  --bg-app: #0e0f11;
+  --bg-surface: #17191d;
   --bg-surface-hover: #242933;
   --bg-viewer: #0b0d10;
-  --border-subtle: #272c36;
-  --border-strong: #3a4150;
-  --text-primary: #eceff5;
-  --text-secondary: #9aa3b2;
-  --accent: #4c8dff;
-  --accent-hover: #649dff;
-  --accent-soft: rgba(76, 141, 255, 0.16);
+  --border-subtle: #2a2d33;
+  --border-strong: #34383f;
+  --text-primary: #ece9e2;
+  --text-secondary: #a9a79f;
+  --accent: #e8a27a;
+  --accent-hover: #f0b18c;
+  --accent-soft: rgba(232, 162, 122, 0.16);
   --danger: #e25d66;
+  --on-accent: #1a0f0a;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-arabic: "Noto Naskh Arabic", serif;
   --radius-md: 10px;
   --radius-lg: 16px;
   --shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.55);
@@ -129,7 +132,7 @@ body,
 
 .reading-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #4c8dff, #8b7bff);
+  background: linear-gradient(90deg, #e8a27a, #f0b18c);
   transform-origin: left center;
   transition: transform 0.25s var(--ease);
 }
@@ -196,14 +199,14 @@ body,
 }
 
 .btn-primary {
-  background: linear-gradient(180deg, #5b97ff, var(--accent));
-  color: #ffffff;
+  background: linear-gradient(180deg, #e8a27a, var(--accent));
+  color: var(--on-accent);
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset,
-    0 4px 14px rgba(76, 141, 255, 0.28);
+    0 4px 14px rgba(232, 162, 122, 0.28);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #74a5ff, var(--accent-hover));
+  background: linear-gradient(180deg, #f0b18c, var(--accent-hover));
 }
 
 .btn-ghost {
@@ -217,7 +220,7 @@ body,
 
 .btn-ghost.is-active {
   border-color: var(--accent);
-  background: rgba(76, 141, 255, 0.18);
+  background: rgba(232, 162, 122, 0.18);
 }
 
 .btn-icon {
@@ -333,7 +336,7 @@ body,
 }
 
 .outline-link.is-current {
-  background: rgba(76, 141, 255, 0.16);
+  background: rgba(232, 162, 122, 0.16);
   color: #a9c8ff;
 }
 
@@ -393,7 +396,7 @@ body,
 
 /* Override pdf_viewer.css selection color for pleasant contrast */
 .pdf-page .textLayer ::selection {
-  background: rgba(56, 132, 255, 0.32);
+  background: rgba(232, 162, 122, 0.32);
   color: transparent;
 }
 
@@ -419,7 +422,7 @@ body,
 .welcome-screen {
   background: radial-gradient(
       ellipse 60% 50% at 50% 0%,
-      rgba(76, 141, 255, 0.1),
+      rgba(232, 162, 122, 0.1),
       transparent 70%
     ),
     var(--bg-app);
@@ -449,9 +452,9 @@ body,
   border-radius: 14px;
   display: grid;
   place-items: center;
-  color: #fff;
-  background: linear-gradient(135deg, #4c8dff, #8b7bff);
-  box-shadow: 0 8px 24px rgba(76, 141, 255, 0.35);
+  color: var(--on-accent);
+  background: linear-gradient(135deg, #e8a27a, #f0b18c);
+  box-shadow: 0 8px 24px rgba(232, 162, 122, 0.35);
 }
 
 .feature-chips {
@@ -512,7 +515,7 @@ kbd {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #4c8dff, #8b7bff);
+  background: linear-gradient(90deg, #e8a27a, #f0b18c);
 }
 
 .spinner {
@@ -701,7 +704,7 @@ kbd {
 }
 
 .pill-accent {
-  background: rgba(76, 141, 255, 0.22);
+  background: rgba(232, 162, 122, 0.22);
   color: #a9c8ff;
 }
 
@@ -975,7 +978,7 @@ kbd {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(76, 141, 255, 0.75),
+    rgba(232, 162, 122, 0.75),
     transparent
   );
   background-size: 200% 100%;
@@ -1088,8 +1091,8 @@ kbd {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: rgba(76, 141, 255, 0.15);
-  border: 1px solid rgba(76, 141, 255, 0.35);
+  background: rgba(232, 162, 122, 0.15);
+  border: 1px solid rgba(232, 162, 122, 0.35);
   border-radius: 6px;
   padding: 4px 8px;
   font-size: 12px;
@@ -1131,8 +1134,8 @@ kbd {
 }
 
 .chat-user {
-  background: rgba(76, 141, 255, 0.16);
-  border: 1px solid rgba(76, 141, 255, 0.28);
+  background: rgba(232, 162, 122, 0.16);
+  border: 1px solid rgba(232, 162, 122, 0.28);
   white-space: pre-wrap;
 }
 
@@ -1675,4 +1678,44 @@ kbd {
 
 .md-link {
   color: #93c5fd;
+}
+
+/* Page themes. App sets data-page-theme on .app-shell; marks and margin notes read --mark-*. */
+.app-shell {
+  --paper: #ffffff;
+  --mark-strong: #9e3b23;
+  --mark-mid: #8c5443;
+  --mark-faint: #6f6a62;
+}
+
+.app-shell[data-page-theme="sepia"] {
+  --paper: #f4ecda;
+  --mark-strong: #963720;
+  --mark-mid: #805041;
+  --mark-faint: #6b6354;
+}
+
+/* multiply tints the white paper and keeps ink and pictures; a sepia() filter barely touches white. */
+.app-shell[data-page-theme="sepia"] .pdf-page {
+  background: var(--paper);
+}
+
+.app-shell[data-page-theme="sepia"] .pdf-canvas {
+  mix-blend-mode: multiply;
+}
+
+.app-shell[data-page-theme="night"] {
+  --paper: #1c1e23;
+  --mark-strong: #f0b18c;
+  --mark-mid: #c9a391;
+  --mark-faint: #9c978d;
+}
+
+/* ponytail: inverting the canvas also inverts photos; per-image exclusion needs pdf.js op parsing. */
+.app-shell[data-page-theme="night"] .pdf-canvas {
+  filter: invert(0.88) hue-rotate(180deg);
+}
+
+.app-shell[data-page-theme="night"] .pdf-page {
+  background: var(--paper);
 }
