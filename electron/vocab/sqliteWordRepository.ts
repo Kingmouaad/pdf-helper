@@ -19,6 +19,7 @@ interface SavedWordRow {
   document_path: string | null;
   page_number: number;
   saved_at: string;
+  seen_count: number;
 }
 
 function rowToSavedWord(row: SavedWordRow): SavedWord {
@@ -38,6 +39,7 @@ function rowToSavedWord(row: SavedWordRow): SavedWord {
     documentPath: row.document_path ?? undefined,
     pageNumber: row.page_number,
     savedAt: row.saved_at,
+    seenCount: row.seen_count,
   };
 }
 
@@ -69,11 +71,20 @@ export class SqliteWordRepository implements WordRepository {
         document_title TEXT NOT NULL,
         document_path TEXT,
         page_number INTEGER NOT NULL,
-        saved_at TEXT NOT NULL
+        saved_at TEXT NOT NULL,
+        seen_count INTEGER NOT NULL DEFAULT 0
       );
       CREATE INDEX IF NOT EXISTS idx_saved_words_doc ON saved_words(document_title);
       CREATE INDEX IF NOT EXISTS idx_saved_words_saved_at ON saved_words(saved_at);
     `);
+
+    // Databases created before margin notes lack the column; adding it keeps every row.
+    const columns = this.db.prepare("PRAGMA table_info(saved_words)").all();
+    if (!columns.some((c) => c.name === "seen_count")) {
+      this.db.exec(
+        "ALTER TABLE saved_words ADD COLUMN seen_count INTEGER NOT NULL DEFAULT 0"
+      );
+    }
   }
 
   async save(w: SavedWord): Promise<void> {
@@ -81,8 +92,9 @@ export class SqliteWordRepository implements WordRepository {
       INSERT OR REPLACE INTO saved_words (
         id, word, selected_text, part_of_speech, ipa, definition,
         meaning_in_context, translation, translation_lang, translated_by,
-        context_sentence, document_title, document_path, page_number, saved_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        context_sentence, document_title, document_path, page_number, saved_at,
+        seen_count
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     stmt.run(
@@ -100,7 +112,8 @@ export class SqliteWordRepository implements WordRepository {
       w.documentTitle,
       w.documentPath ?? null,
       w.pageNumber,
-      w.savedAt
+      w.savedAt,
+      w.seenCount ?? 0
     );
   }
 
@@ -120,13 +133,15 @@ export class SqliteWordRepository implements WordRepository {
       ["documentPath", "document_path"],
       ["pageNumber", "page_number"],
       ["savedAt", "saved_at"],
+      ["seenCount", "seen_count"],
     ];
 
     const assignments: string[] = [];
     const values: Array<string | number | null> = [];
 
     for (const [key, col] of columnMap) {
-      if (key in patch) {
+      // seen_count is NOT NULL: an explicit undefined leaves it unchanged.
+      if (key in patch && !(key === "seenCount" && patch[key] === undefined)) {
         const val = patch[key];
         assignments.push(`${col} = ?`);
         if (val === undefined) {

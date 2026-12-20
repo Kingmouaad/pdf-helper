@@ -212,6 +212,7 @@ export interface SavedWord {
   documentPath?: string;
   pageNumber: number;
   savedAt: string; // ISO date
+  seenCount?: number; // times read past without looking it up (margin-note fading)
 }
 
 export interface WordFilter {
