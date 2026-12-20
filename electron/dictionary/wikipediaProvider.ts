@@ -1,6 +1,10 @@
 import type { WikipediaTranslateResult } from "../../src/shared/types";
 
 const USER_AGENT = "PDFVocabReader/0.1 (desktop reading app)";
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_IMAGE_BYTES = 200_000;
+
+type WikipediaInfo = Omit<WikipediaTranslateResult, "translation">;
 
 interface WikipediaQueryResponse {
   query?: {
@@ -13,6 +17,7 @@ interface WikipediaQueryResponse {
         extract?: string;
         pageprops?: { disambiguation?: string };
         langlinks?: Array<{ lang?: string; "*"?: string }>;
+        thumbnail?: { source?: string };
       }
     >;
   };
@@ -21,7 +26,7 @@ interface WikipediaQueryResponse {
 export function parseWikipediaQueryResponse(
   raw: unknown,
   targetLang: string
-): Omit<WikipediaTranslateResult, "translation"> | null {
+): (WikipediaInfo & { thumbnailUrl?: string }) | null {
   if (!raw || typeof raw !== "object") return null;
   const pages = (raw as WikipediaQueryResponse).query?.pages;
   if (!pages || typeof pages !== "object") return null;
@@ -49,6 +54,7 @@ export function parseWikipediaQueryResponse(
       wikiTranslatedTitle: matchedLang || undefined,
       wikiExtract: extract.length > 260 ? `${extract.slice(0, 257)}…` : extract,
       wikiUrl: `https://en.wikipedia.org/wiki/${encodeURIComponent(page.title.replace(/ /g, "_"))}`,
+      thumbnailUrl: page.thumbnail?.source,
     };
   }
 
@@ -99,6 +105,7 @@ export class WikipediaTranslatorProvider {
       wikiTranslatedTitle: wikiInfo?.wikiTranslatedTitle,
       wikiExtract: wikiInfo?.wikiExtract,
       wikiUrl: wikiInfo?.wikiUrl,
+      imageDataUrl: wikiInfo?.imageDataUrl,
     };
 
     this.remember(cacheKey, combined);
@@ -145,14 +152,15 @@ export class WikipediaTranslatorProvider {
   private async fetchWikipediaInfo(
     term: string,
     targetLang: string
-  ): Promise<Omit<WikipediaTranslateResult, "translation"> | null> {
+  ): Promise<WikipediaInfo | null> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
     try {
       const url =
         `https://en.wikipedia.org/w/api.php?action=query` +
         `&titles=${encodeURIComponent(term)}` +
-        `&prop=langlinks|extracts|pageprops` +
+        `&prop=langlinks|extracts|pageprops|pageimages` +
+        `&piprop=thumbnail&pithumbsize=200` +
         `&exintro=1&explaintext=1&exsentences=2` +
         `&lllang=${encodeURIComponent(targetLang)}` +
         `&redirects=1&format=json`;
@@ -164,10 +172,54 @@ export class WikipediaTranslatorProvider {
 
       if (!res.ok) return null;
       const json = (await res.json()) as unknown;
-      return parseWikipediaQueryResponse(json, targetLang);
+      const parsed = parseWikipediaQueryResponse(json, targetLang);
+      if (!parsed) return null;
+      const { thumbnailUrl, ...info } = parsed;
+      return {
+        ...info,
+        imageDataUrl: thumbnailUrl
+          ? await this.fetchImage(thumbnailUrl)
+          : undefined,
+      };
     } catch {
       return null;
     } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Trust boundary: the URL and the bytes come from the network. Never throws. */
+  private async fetchImage(source: string): Promise<string | undefined> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const url = new URL(source);
+      if (url.protocol !== "https:" || url.hostname !== "upload.wikimedia.org") {
+        return undefined;
+      }
+
+      const res = await this.fetchImpl(url.href, {
+        headers: { "User-Agent": USER_AGENT },
+        signal: controller.signal,
+        redirect: "error", // a redirect could leave the allowed host
+      });
+      const type = res.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+      if (!res.ok || !res.body || !type || !IMAGE_TYPES.includes(type)) {
+        return undefined;
+      }
+
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      for await (const chunk of res.body) {
+        size += chunk.byteLength;
+        if (size > MAX_IMAGE_BYTES) return undefined;
+        chunks.push(chunk);
+      }
+      return `data:${type};base64,${Buffer.concat(chunks).toString("base64")}`;
+    } catch {
+      return undefined;
+    } finally {
+      controller.abort(); // drops any unread body
       clearTimeout(timer);
     }
   }

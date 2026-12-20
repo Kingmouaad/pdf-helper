@@ -95,3 +95,71 @@ describe("WikipediaTranslatorProvider", () => {
     expect(calls).toBe(2);
   });
 });
+
+describe("Wikipedia thumbnail", () => {
+  const thumb = "https://upload.wikimedia.org/thumb/compiler.png";
+
+  async function lookupWith(source: string, image: () => Response) {
+    const requested: string[] = [];
+    const provider = new WikipediaTranslatorProvider(async (input) => {
+      const url = String(input);
+      requested.push(url);
+      if (url.includes("translate.wmcloud.org")) {
+        return Response.json({ translation: "مترجم" });
+      }
+      if (url.includes("en.wikipedia.org")) {
+        const page = {
+          pageid: 1,
+          title: "Compiler",
+          extract: "A compiler translates code.",
+          thumbnail: { source },
+        };
+        return Response.json({ query: { pages: { "1": page } } });
+      }
+      return image();
+    });
+    return { result: await provider.lookup("compiler", "ar"), requested };
+  }
+
+  const png = (bytes: number, type = "image/png") => () =>
+    new Response(new Uint8Array(bytes).fill(1), {
+      headers: { "content-type": type },
+    });
+
+  it("asks for a thumbnail and returns it as a data: URL", async () => {
+    const { result, requested } = await lookupWith(thumb, png(3));
+    expect(requested.some((u) => u.includes("pageimages"))).toBe(true);
+    expect(result?.imageDataUrl).toBe("data:image/png;base64,AQEB");
+  });
+
+  it("never requests an image outside https upload.wikimedia.org", async () => {
+    for (const source of [
+      "http://upload.wikimedia.org/a.png",
+      "https://upload.wikimedia.org.evil.test/a.png",
+      "https://evil.test/a.png",
+      "not a url",
+    ]) {
+      const { result, requested } = await lookupWith(source, png(3));
+      expect(requested).not.toContain(source);
+      expect(result?.imageDataUrl).toBeUndefined();
+      expect(result?.translation).toBe("مترجم");
+    }
+  });
+
+  it("drops a bad image but keeps the translation", async () => {
+    for (const image of [
+      png(3, "image/svg+xml"),
+      png(3, "text/html"),
+      png(200_001),
+      () => new Response("no", { status: 404 }),
+      (): Response => {
+        throw new Error("network down");
+      },
+    ]) {
+      const { result } = await lookupWith(thumb, image);
+      expect(result?.imageDataUrl).toBeUndefined();
+      expect(result?.translation).toBe("مترجم");
+      expect(result?.wikiTitle).toBe("Compiler");
+    }
+  });
+});

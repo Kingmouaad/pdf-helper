@@ -83,6 +83,8 @@ export interface WikipediaTranslateResult {
   wikiTranslatedTitle?: string;
   wikiExtract?: string;
   wikiUrl?: string;
+  /** Wikipedia thumbnail as a data: URL (the CSP blocks remote images). */
+  imageDataUrl?: string;
 }
 
 /* ---------- Milestone 4 & 5: AI Providers & Chat ---------- */
