@@ -101,6 +101,8 @@ function createWindow(): void {
       sandbox: true,
     },
   });
+  // Hidden, not removed: the menu still provides Ctrl+O and the other shortcuts.
+  mainWindow.setMenuBarVisibility(false);
 
   const isDev = process.argv.includes("--dev");
   if (isDev) {
