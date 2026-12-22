@@ -31,6 +31,11 @@ const TOOL_PROMPTS: Record<AIToolName, (lang: string) => string[]> = {
     '{"question": string, "options": [string, string, string], "correctIndex": number, "explanation": string}',
     'Exactly 3 options, one of them correct. "correctIndex" counts from 0. "explanation": why that option is right, in plain English.',
   ],
+  sentence: () => [
+    "An English learner wrote one sentence to practise a word. Correct it.",
+    '{"correct": boolean, "corrected": string, "explanation": string}',
+    '"correct": true only if the sentence is good English and uses the word with a right meaning. "corrected": the sentence with the smallest changes needed, or unchanged if it is correct. "explanation": one short, simple English sentence about the main mistake, or about why it is good.',
+  ],
   draw: () => [
     "Turn the main process or idea of this page into ordered steps for a diagram.",
     '{"title": string, "steps": [{"label": string, "note": string, "ok": boolean}]}',
@@ -75,8 +80,15 @@ export function validateToolRequest(input: AIToolRequest): AIToolRequest {
     throw new Error("There is no text on this page to work with.");
   }
 
+  const word =
+    typeof req.word === "string" ? req.word.trim().slice(0, 200) || undefined : undefined;
+  if (tool === "sentence" && (!word || !selection)) {
+    throw new Error("Write a sentence first.");
+  }
+
   return {
     tool,
+    word,
     pageContext,
     pageNumber: req.pageNumber as number,
     selection,
@@ -100,7 +112,10 @@ export function buildToolPrompt(req: AIToolRequest): ToolPrompt {
     ].join("\n"),
     user: [
       `Page ${req.pageNumber}`,
-      req.selection ? `Selected text: "${req.selection}"` : "",
+      req.word ? `Word to practise: "${req.word}"` : "",
+      req.selection
+        ? `${req.tool === "sentence" ? "Learner's sentence" : "Selected text"}: "${req.selection}"`
+        : "",
       `--- PAGE TEXT ---\n${req.pageContext}\n--- END PAGE TEXT ---`,
       `Target translation language: ${lang}`,
     ]
@@ -177,6 +192,14 @@ function validateResult(
         explanation: text(data.explanation, "explanation"),
       };
     }
+    case "sentence":
+      if (typeof data.correct !== "boolean") throw new Error('"correct" must be true or false');
+      return {
+        tool: req.tool,
+        correct: data.correct,
+        corrected: text(data.corrected, "corrected"),
+        explanation: text(data.explanation, "explanation"),
+      };
     case "draw":
       return {
         tool: req.tool,

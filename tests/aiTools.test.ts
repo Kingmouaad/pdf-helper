@@ -197,3 +197,21 @@ describe("providers", () => {
     }
   });
 });
+
+describe("sentence practice", () => {
+  const req = request("sentence", { word: "quorum", selection: "We need a quorums." });
+
+  it("needs a word and a sentence, and puts both in the prompt", () => {
+    expect(() => validateToolRequest({ ...req, word: " " })).toThrow("sentence");
+    expect(() => validateToolRequest({ ...req, selection: undefined })).toThrow("sentence");
+    const { user } = buildToolPrompt(validateToolRequest(req));
+    expect(user).toContain('Word to practise: "quorum"');
+    expect(user).toContain('Learner\'s sentence: "We need a quorums."');
+  });
+
+  it("checks the answer's shape", () => {
+    const good = { correct: false, corrected: "We need a quorum.", explanation: "Use the singular." };
+    expect(parseToolResult(req, JSON.stringify(good))).toEqual({ tool: "sentence", ...good });
+    expect(() => parseToolResult(req, JSON.stringify({ ...good, correct: "no" }))).toThrow();
+  });
+});

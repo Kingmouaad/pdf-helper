@@ -8,6 +8,8 @@ import type {
   ExplainRequest,
   ExportOptions,
   OpenedPdf,
+  QuizAnswer,
+  ReviewEvent,
   SaveProviderInput,
   SavedWord,
   WordFilter,
@@ -330,6 +332,57 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("vocab:delete", async (_event, id: string) => {
     await wordRepository.delete(id);
+  });
+
+  /* ---- Learning. The repository checks the input. ---- */
+  ipcMain.handle("review:add", async (_event, review: ReviewEvent) =>
+    wordRepository.addReview(review)
+  );
+  ipcMain.handle("review:list", async () => wordRepository.listReviews());
+  ipcMain.handle("known:add", async (_event, wordKey: string) =>
+    wordRepository.addKnownWord(wordKey)
+  );
+  ipcMain.handle("known:list", async () => wordRepository.listKnownWords());
+  ipcMain.handle("quiz:save", async (_event, answer: QuizAnswer) =>
+    wordRepository.saveQuizAnswer(answer)
+  );
+  ipcMain.handle("quiz:missed", async (_event, documentPath: string) =>
+    typeof documentPath === "string" ? wordRepository.listMissedQuestions(documentPath) : []
+  );
+
+  ipcMain.handle("vocab:backup", async () => {
+    if (!mainWindow) return null;
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      title: "Back up vocabulary",
+      defaultPath: `vocabulary-${new Date().toISOString().slice(0, 10)}.db`,
+      filters: [{ name: "Vocabulary backup", extensions: ["db"] }],
+    });
+    if (canceled || !filePath) return null;
+    wordRepository.backupTo(filePath);
+    return filePath;
+  });
+
+  ipcMain.handle("vocab:restore", async () => {
+    if (!mainWindow) return false;
+    const { canceled, filePaths } = await dialog.showOpenDialog(mainWindow, {
+      title: "Restore vocabulary",
+      properties: ["openFile"],
+      filters: [{ name: "Vocabulary backup", extensions: ["db"] }],
+    });
+    if (canceled || !filePaths[0]) return false;
+    const { response } = await dialog.showMessageBox(mainWindow, {
+      type: "warning",
+      message: `Replace all your saved words and review history with "${path.basename(filePaths[0])}"?`,
+      detail:
+        "A safety copy of today's data is saved first. PDF files, reading positions, AI settings and API keys do not change.",
+      buttons: ["Cancel", "Restore"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (response !== 1) return false;
+    wordRepository.restoreFrom(filePaths[0]);
+    mainWindow?.webContents.reload(); // every screen reads the new data
+    return true;
   });
 
   /* ---- Milestone 7: Export ---- */

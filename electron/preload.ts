@@ -8,6 +8,8 @@ import type {
   ExplainStreamEvent,
   ExportOptions,
   PdfReaderAPI,
+  QuizAnswer,
+  ReviewEvent,
   SaveProviderInput,
   SavedWord,
   WordFilter,
@@ -78,6 +80,16 @@ const api: PdfReaderAPI = {
     ipcRenderer.invoke("vocab:update", id, patch),
   listWords: (filter?: WordFilter) => ipcRenderer.invoke("vocab:list", filter),
   deleteWord: (id: string) => ipcRenderer.invoke("vocab:delete", id),
+
+  addReview: (event: ReviewEvent) => ipcRenderer.invoke("review:add", event),
+  listReviews: () => ipcRenderer.invoke("review:list"),
+  addKnownWord: (wordKey: string) => ipcRenderer.invoke("known:add", wordKey),
+  listKnownWords: () => ipcRenderer.invoke("known:list"),
+  saveQuizAnswer: (answer: QuizAnswer) => ipcRenderer.invoke("quiz:save", answer),
+  listMissedQuestions: (documentPath: string) =>
+    ipcRenderer.invoke("quiz:missed", documentPath),
+  backupVocabulary: () => ipcRenderer.invoke("vocab:backup"),
+  restoreVocabulary: () => ipcRenderer.invoke("vocab:restore"),
 
   exportWords: (options: ExportOptions) =>
     ipcRenderer.invoke("vocab:export", options),

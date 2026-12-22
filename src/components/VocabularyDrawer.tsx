@@ -45,6 +45,7 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
   const [expandedId, setExpandedId] = useState<string | null>(null);
   // ponytail: only the latest delete can be undone; keep a stack if that bites.
   const [deleted, setDeleted] = useState<SavedWord | null>(null);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
 
   const loadWords = useCallback(async () => {
     setLoading(true);
@@ -73,6 +74,24 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
     onWordsChanged?.();
     // The library screen may be open next to this drawer.
     window.dispatchEvent(new Event("words-changed"));
+  };
+
+  const runBackup = async (job: () => Promise<string | null | boolean>) => {
+    setBackupStatus(null);
+    try {
+      const done = await job();
+      if (typeof done === "string") {
+        setBackupStatus(
+          `Saved to ${done}. Not inside: PDF files, reading positions, AI settings and API keys.`
+        );
+      }
+    } catch (err) {
+      setBackupStatus(
+        err instanceof Error
+          ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "")
+          : "That did not work."
+      );
+    }
   };
 
   const allBooks = useMemo(() => {
@@ -188,6 +207,28 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
             </button>
           )}
         </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className={btn("ghost", "xs")}
+            onClick={() => void runBackup(window.pdfReaderAPI.backupVocabulary)}
+          >
+            Back up
+          </button>
+          <button
+            type="button"
+            className={btn("ghost", "xs")}
+            onClick={() => void runBackup(window.pdfReaderAPI.restoreVocabulary)}
+          >
+            Restore
+          </button>
+          <span className={MUTED_TINY}>Words and review history</span>
+        </div>
+        {backupStatus && (
+          <div className={`wrap-anywhere ${MUTED_TINY}`} role="status">
+            {backupStatus}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-auto flex-col overflow-y-auto px-3.5 pt-2.5 pb-[72px]">

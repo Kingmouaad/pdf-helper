@@ -6,11 +6,13 @@ interface OutlineSidebarProps {
   currentPage: number;
   chapter: ChapterSpan | undefined;
   onSelectPage: (page: number) => void;
+  /** Shown under the current chapter. */
+  chapterTools: React.ReactNode;
 }
 
 const OutlineItem: React.FC<
   Omit<OutlineSidebarProps, "outline"> & { node: OutlineNode; depth: number }
-> = ({ node, depth, currentPage, chapter, onSelectPage }) => {
+> = ({ node, depth, currentPage, chapter, onSelectPage, chapterTools }) => {
   const isCurrent = node.pageNumber !== null && node.pageNumber === currentPage;
   const isChapter = node === chapter?.node;
   const pagesLeft = chapter ? chapter.end - currentPage : 0;
@@ -45,6 +47,7 @@ const OutlineItem: React.FC<
             : `${pagesLeft} ${pagesLeft === 1 ? "page" : "pages"} left`}
         </div>
       )}
+      {isChapter && chapterTools}
       {node.items.length > 0 && (
         <ul>
           {node.items.map((child, idx) => (
@@ -55,6 +58,7 @@ const OutlineItem: React.FC<
               currentPage={currentPage}
               chapter={chapter}
               onSelectPage={onSelectPage}
+              chapterTools={chapterTools}
             />
           ))}
         </ul>

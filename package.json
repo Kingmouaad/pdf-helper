@@ -8,6 +8,7 @@
     "build:electron": "tsc -p tsconfig.electron.json",
     "build": "tsc -p tsconfig.json --noEmit && vite build && npm run build:electron",
     "start": "npm run build && electron .",
+    "try": "npm run build && node scripts/try.cjs",
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder",
     "test": "vitest run tests"

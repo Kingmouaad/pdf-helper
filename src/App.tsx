@@ -16,10 +16,12 @@ import {
   clampZoom,
   resolveOutline,
   ZOOM_STEP,
+  type ChapterSpan,
   type OutlineNode,
 } from "./pdf/viewerUtils";
 import { AISettingsModal } from "./components/AISettingsModal";
 import { AskAIPanel } from "./components/AskAIPanel";
+import { ChapterTools } from "./components/ChapterTools";
 import { CommandPalette, type PaletteCommand } from "./components/CommandPalette";
 import { ExportModal } from "./components/ExportModal";
 import { OutlineSidebar } from "./components/OutlineSidebar";
@@ -87,7 +89,9 @@ export const App: React.FC = () => {
   const [wordCount, setWordCount] = useState(0);
   const [figureSelectActive, setFigureSelectActive] = useState(false);
   const [attachedImage, setAttachedImage] = useState<string | null>(null);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [palette, setPalette] = useState<"closed" | "all" | "find">("closed");
+  const [findQuery, setFindQuery] = useState("");
+  const [chapterCheck, setChapterCheck] = useState<ChapterSpan | null>(null);
   const [focusMode, setFocusMode] = useState(false);
   const [pageTheme, setPageTheme] = useState<PageTheme>(() => {
     const stored = localStorage.getItem("pageTheme");
@@ -205,6 +209,8 @@ export const App: React.FC = () => {
         setFocusMode(false);
         setFigureSelectActive(false);
         setAttachedImage(null);
+        setFindQuery("");
+        setChapterCheck(null);
 
         const nextDoc: ActiveDocument = {
           docKey: `${opened.filePath}::${Date.now()}`,
@@ -340,6 +346,8 @@ export const App: React.FC = () => {
     setFocusMode(false);
     setFigureSelectActive(false);
     setAttachedImage(null);
+    setFindQuery("");
+    setChapterCheck(null);
     if (rightPanel === "ask-ai") {
       setRightPanel("none");
     }
@@ -403,15 +411,17 @@ export const App: React.FC = () => {
     setFocusMode((v) => !v);
   }, []);
 
-  // Ctrl/Cmd+K palette, F focus mode, Esc to leave it. Capture phase, so an open
+  // Ctrl/Cmd+K palette, Ctrl/Cmd+F search in the book, F focus mode, Esc to leave it. Capture phase, so an open
   // popup or dialog is still in the DOM when Esc is checked.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && (key === "k" || (key === "f" && activeDocRef.current))) {
         e.preventDefault();
         if (document.querySelector("[data-modal]")) return;
+        const mode = key === "k" ? "all" : "find";
         setSelection(null);
-        setPaletteOpen((v) => !v);
+        setPalette((prev) => (prev === mode ? "closed" : mode));
         return;
       }
       if (!activeDocRef.current || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -425,6 +435,7 @@ export const App: React.FC = () => {
         e.preventDefault();
         toggleFocus();
       } else if (e.key === "Escape" && !figureSelectActive && !document.querySelector('[data-ui="popup"]')) {
+        setFindQuery("");
         setFocusMode(false);
       }
     };
@@ -443,6 +454,13 @@ export const App: React.FC = () => {
   const handleToggleRightPanel = useCallback((panel: "ask-ai" | "vocab") => {
     setFocusMode(false);
     setRightPanel((prev) => (prev === panel ? "none" : panel));
+  }, []);
+
+  const handleCheckChapter = useCallback((span: ChapterSpan) => {
+    setSelection(null);
+    setFocusMode(false);
+    setChapterCheck(span);
+    setRightPanel("ask-ai");
   }, []);
 
   const handleAskAIAboutSelection = useCallback((ctx: SelectionContext) => {
@@ -525,6 +543,10 @@ export const App: React.FC = () => {
                 },
               ]
             : []),
+          { label: "Search in this book", hint: "Ctrl+F", run: () => setPalette("find") },
+          ...(chapter?.node
+            ? [{ label: "Check this chapter", run: () => handleCheckChapter(chapter) }]
+            : []),
           { label: "Toggle Ask AI", run: () => handleToggleRightPanel("ask-ai") },
           { label: "Toggle focus mode", hint: "F", run: toggleFocus },
           { label: "Back to library", run: () => void handleCloseBook() },
@@ -566,7 +588,7 @@ export const App: React.FC = () => {
         }}
         onOpenPalette={() => {
           setSelection(null);
-          setPaletteOpen(true);
+          setPalette("all");
         }}
         onToggleOutline={() => setOutlineOpen((v) => !v)}
         onToggleRightPanel={handleToggleRightPanel}
@@ -588,6 +610,20 @@ export const App: React.FC = () => {
                   currentPage={currentPage}
                   chapter={chapter}
                   onSelectPage={handleGoToPage}
+                  chapterTools={
+                    chapter && (
+                      <ChapterTools
+                        key={`${activeDoc.docKey}-${chapter.start}`}
+                        pdfDoc={activeDoc.pdfDoc}
+                        chapter={chapter}
+                        documentTitle={activeDoc.fileName}
+                        documentPath={activeDoc.filePath}
+                        vocabNonce={vocabRefreshNonce}
+                        onPickWord={setSelection}
+                        onCheckChapter={() => handleCheckChapter(chapter)}
+                      />
+                    )
+                  }
                 />
               )}
               <div className="relative flex min-w-0 flex-auto">
@@ -609,6 +645,7 @@ export const App: React.FC = () => {
                   figureSelectActive={figureSelectActive}
                   onFigureCaptured={handleFigureCaptured}
                   onFigureCancel={handleFigureCancel}
+                  findQuery={findQuery}
                 />
                 <ReaderDock
                   currentPage={currentPage}
@@ -628,6 +665,7 @@ export const App: React.FC = () => {
           ) : (
             <WelcomeScreen
               recentDocuments={recentDocuments}
+              aiState={aiState}
               errorMessage={errorMessage}
               onOpenDialog={() => {
                 void handleOpenDialog();
@@ -657,6 +695,8 @@ export const App: React.FC = () => {
                   setSelection(null);
                   setFigureSelectActive(true);
                 }}
+                chapterCheck={chapterCheck}
+                onClearChapterCheck={() => setChapterCheck(null)}
                 documentTitle={activeDoc.fileName}
                 documentPath={activeDoc.filePath}
                 onWordSaved={bumpVocab}
@@ -697,16 +737,22 @@ export const App: React.FC = () => {
         />
       )}
 
-      {paletteOpen && (
+      {palette !== "closed" && (
         <CommandPalette
+          key={palette}
           commands={paletteCommands}
           outline={activeDoc?.outline ?? []}
           totalPages={activeDoc?.pdfDoc.numPages ?? 0}
+          findIn={palette === "find" ? (activeDoc?.pdfDoc ?? null) : null}
           onGoToPage={handleGoToPage}
+          onFind={(page, query) => {
+            setFindQuery(query);
+            handleGoToPage(page);
+          }}
           onJumpToWord={(word) => {
             void handleJumpToWord(word);
           }}
-          onClose={() => setPaletteOpen(false)}
+          onClose={() => setPalette("closed")}
         />
       )}
 

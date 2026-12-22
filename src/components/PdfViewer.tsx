@@ -47,6 +47,7 @@ interface PdfViewerProps {
   figureSelectActive: boolean;
   onFigureCaptured: (imageDataUrl: string, pageNumber: number) => void;
   onFigureCancel: () => void;
+  findQuery: string;
 }
 
 // Memoized: App re-renders for unrelated state (popup, panels, recents) and every
@@ -69,6 +70,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
   figureSelectActive,
   onFigureCaptured,
   onFigureCancel,
+  findQuery,
 }) => {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -410,6 +412,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
             onSeen={handleSeen}
             onSetSeen={setSeen}
             onFollowLink={followLink}
+            findQuery={findQuery}
             onFigureCaptured={
               figureSelectActive && activePages.has(pageNumber) ? onFigureCaptured : undefined
             }

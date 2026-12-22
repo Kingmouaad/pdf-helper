@@ -1,7 +1,14 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { SavedWord, WordFilter, WordRepository } from "../../src/shared/types";
+import type {
+  QuizAnswer,
+  QuizResult,
+  ReviewEvent,
+  SavedWord,
+  WordFilter,
+  WordRepository,
+} from "../../src/shared/types";
 
 interface SavedWordRow {
   id: string;
@@ -43,13 +50,54 @@ function rowToSavedWord(row: SavedWordRow): SavedWord {
   };
 }
 
+/** Input comes over IPC, so nothing in it is trusted. */
+function requireText(value: unknown, field: string, max: number): string {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text || text.length > max) throw new Error(`Invalid ${field}.`);
+  return text;
+}
+
+function parseQuiz(input: unknown): QuizResult {
+  const q = (input ?? {}) as Partial<Record<keyof QuizResult, unknown>>;
+  const options = Array.isArray(q.options) ? q.options : [];
+  const correctIndex = q.correctIndex as number;
+  if (options.length < 2 || !Number.isInteger(correctIndex) || !options[correctIndex]) {
+    throw new Error("Invalid quiz.");
+  }
+  return {
+    tool: "quiz",
+    question: requireText(q.question, "question", 2000),
+    options: options.map((o) => requireText(o, "option", 400)),
+    correctIndex,
+    explanation: requireText(q.explanation, "explanation", 2000),
+  };
+}
+
+/** Throws unless the file is a healthy vocabulary database. */
+function checkBackup(filePath: string): void {
+  let db: DatabaseSync | undefined;
+  try {
+    db = new DatabaseSync(filePath);
+    const health = db.prepare("PRAGMA integrity_check").get();
+    if (health?.integrity_check !== "ok") throw new Error("damaged");
+    db.prepare(
+      "SELECT id, word, selected_text, context_sentence, document_title, page_number, saved_at FROM saved_words LIMIT 1"
+    ).get();
+  } catch {
+    throw new Error("That file is not a vocabulary backup, or it is damaged. Nothing was changed.");
+  } finally {
+    db?.close();
+  }
+}
+
 export class SqliteWordRepository implements WordRepository {
-  private readonly db: DatabaseSync;
+  private db: DatabaseSync;
+  private readonly dbPath: string;
 
   constructor(userDataDir: string, dbFileName = "vocabulary.db") {
     fs.mkdirSync(userDataDir, { recursive: true });
-    const dbPath = path.join(userDataDir, dbFileName);
-    this.db = new DatabaseSync(dbPath);
+    this.dbPath = path.join(userDataDir, dbFileName);
+    this.db = new DatabaseSync(this.dbPath);
     this.initSchema();
   }
 
@@ -76,6 +124,25 @@ export class SqliteWordRepository implements WordRepository {
       );
       CREATE INDEX IF NOT EXISTS idx_saved_words_doc ON saved_words(document_title);
       CREATE INDEX IF NOT EXISTS idx_saved_words_saved_at ON saved_words(saved_at);
+      CREATE TABLE IF NOT EXISTS reviews (
+        id INTEGER PRIMARY KEY,
+        word_key TEXT NOT NULL,
+        grade TEXT NOT NULL CHECK (grade IN ('again', 'good')),
+        reviewed_at TEXT NOT NULL,
+        seconds INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS known_words (
+        word_key TEXT PRIMARY KEY,
+        marked_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS quiz_answers (
+        id INTEGER PRIMARY KEY,
+        document_path TEXT NOT NULL,
+        page_number INTEGER NOT NULL,
+        question TEXT NOT NULL,
+        correct INTEGER NOT NULL,
+        answered_at TEXT NOT NULL
+      );
     `);
 
     // Databases created before margin notes lack the column; adding it keeps every row.
@@ -204,7 +271,125 @@ export class SqliteWordRepository implements WordRepository {
     stmt.run(id);
   }
 
+  addReview(input: ReviewEvent): void {
+    const { wordKey, grade, reviewedAt, seconds } = input ?? {};
+    if (grade !== "again" && grade !== "good") throw new Error("Invalid grade.");
+    const at = new Date(reviewedAt);
+    if (Number.isNaN(at.getTime())) throw new Error("Invalid review date.");
+    this.db
+      .prepare("INSERT INTO reviews (word_key, grade, reviewed_at, seconds) VALUES (?, ?, ?, ?)")
+      .run(
+        requireText(wordKey, "word", 500),
+        grade,
+        at.toISOString(),
+        Math.max(0, Math.min(60, Math.round(Number(seconds) || 0)))
+      );
+  }
+
+  listReviews(): ReviewEvent[] {
+    return this.db
+      .prepare(
+        "SELECT word_key AS wordKey, grade, reviewed_at AS reviewedAt, seconds FROM reviews ORDER BY id"
+      )
+      .all() as unknown as ReviewEvent[];
+  }
+
+  addKnownWord(wordKey: string): void {
+    this.db
+      .prepare("INSERT OR IGNORE INTO known_words (word_key, marked_at) VALUES (?, ?)")
+      .run(requireText(wordKey, "word", 500).toLowerCase(), new Date().toISOString());
+  }
+
+  listKnownWords(): string[] {
+    return this.db
+      .prepare("SELECT word_key FROM known_words")
+      .all()
+      .map((row) => String(row.word_key));
+  }
+
+  saveQuizAnswer(input: QuizAnswer): void {
+    const { documentPath, pageNumber, quiz, correct } = input ?? {};
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) throw new Error("Invalid page.");
+    this.db
+      .prepare(
+        "INSERT INTO quiz_answers (document_path, page_number, question, correct, answered_at) VALUES (?, ?, ?, ?, ?)"
+      )
+      .run(
+        requireText(documentPath, "book", 4000),
+        pageNumber,
+        JSON.stringify(parseQuiz(quiz)),
+        correct === true ? 1 : 0,
+        new Date().toISOString()
+      );
+  }
+
+  listMissedQuestions(documentPath: string): QuizAnswer[] {
+    const rows = this.db
+      .prepare(
+        `SELECT page_number, question FROM quiz_answers
+         WHERE correct = 0 AND id IN (
+           SELECT MAX(id) FROM quiz_answers WHERE document_path = ? GROUP BY question
+         ) ORDER BY id`
+      )
+      .all(documentPath);
+    return rows.flatMap((row) => {
+      try {
+        const quiz = parseQuiz(JSON.parse(String(row.question)));
+        return [{ documentPath, pageNumber: Number(row.page_number), quiz, correct: false }];
+      } catch {
+        return []; // an unreadable row is skipped
+      }
+    });
+  }
+
+  /** Writes a clean copy. Replaces `target` only when the copy is complete. */
+  backupTo(target: string): void {
+    if (path.resolve(target) === path.resolve(this.dbPath)) {
+      throw new Error("Choose another file: this one is your current vocabulary.");
+    }
+    const temp = `${target}.${Date.now()}.tmp`; // VACUUM INTO refuses an existing file
+    try {
+      this.db.prepare("VACUUM INTO ?").run(temp);
+      fs.renameSync(temp, target);
+    } finally {
+      fs.rmSync(temp, { force: true });
+    }
+  }
+
+  /** Replaces everything with a backup, after saving a safety copy next to the database. */
+  restoreFrom(source: string): void {
+    if (path.resolve(source) === path.resolve(this.dbPath)) {
+      throw new Error("That file is already your current vocabulary.");
+    }
+    // Work on a copy, so the chosen file is never touched.
+    const temp = `${this.dbPath}.restore`;
+    const cleanUp = () => {
+      for (const end of ["", "-wal", "-shm"]) fs.rmSync(temp + end, { force: true });
+    };
+    try {
+      cleanUp();
+      fs.copyFileSync(source, temp);
+      // A raw copy of a live database keeps its newest rows in this second file.
+      if (fs.existsSync(`${source}-wal`)) fs.copyFileSync(`${source}-wal`, `${temp}-wal`);
+      checkBackup(temp);
+
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      this.backupTo(path.join(path.dirname(this.dbPath), `vocabulary-before-restore-${stamp}.db`));
+
+      this.close(); // also empties and removes our own -wal file
+      try {
+        fs.renameSync(temp, this.dbPath);
+        for (const end of ["-wal", "-shm"]) fs.rmSync(this.dbPath + end, { force: true });
+      } finally {
+        this.db = new DatabaseSync(this.dbPath); // the old file, if the swap failed
+        this.initSchema();
+      }
+    } finally {
+      cleanUp();
+    }
+  }
+
   close(): void {
-    this.db.close();
+    if (this.db.isOpen) this.db.close();
   }
 }

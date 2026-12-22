@@ -133,6 +133,8 @@ export const ToolCard: React.FC<ToolCardProps> = ({
         </div>
       );
     }
+    case "sentence":
+      return null; // shown on the review card
     case "draw":
       return (
         <div className={CARD}>

@@ -1,12 +1,19 @@
-import React, { useEffect, useMemo, useState } from "react";
-import type { DocumentReadingState, SavedWord } from "../shared/types";
-import { blankWord } from "../blankWord";
+import React, { useEffect, useState } from "react";
+import type {
+  AIStateSnapshot,
+  DocumentReadingState,
+  ReviewEvent,
+  SavedWord,
+} from "../shared/types";
 import { useCovers } from "../pdf/covers";
+import { dayOf, weekStats } from "../review";
 import { Icon } from "./Icon";
+import { TodaysReview } from "./TodaysReview";
 import { btn, ERROR_BANNER } from "./ui";
 
 interface WelcomeScreenProps {
   recentDocuments: DocumentReadingState[];
+  aiState: AIStateSnapshot;
   errorMessage: string | null;
   onOpenDialog: () => void;
   onOpenRecent: (filePath: string) => void;
@@ -24,7 +31,6 @@ const COVER_LIFT =
 const COVER_IMG =
   "max-h-full max-w-full rounded-[3px_8px_8px_3px] shadow-[0_6px_18px_rgba(0,0,0,0.35)]";
 const LABEL = "text-base font-medium text-muted";
-const REVIEW_LIMIT = 10;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function coverColor(filePath: string): string {
@@ -55,103 +61,28 @@ function wordsOf(doc: DocumentReadingState, words: SavedWord[]): SavedWord[] {
 
 const count = (n: number) => `${n} ${n === 1 ? "word" : "words"}`;
 
-/** One saved word at a time: its sentence with the word blanked. No scheduling. */
-const TodaysReview: React.FC<{ words: SavedWord[] }> = ({ words }) => {
-  const [index, setIndex] = useState(0);
-  const [revealed, setRevealed] = useState(false);
-
-  // ponytail: the 10 newest words that can be blanked; add scheduling if users ask.
-  const cards = useMemo(
-    () =>
-      words
-        .flatMap((w) => {
-          const parts = blankWord(w.contextSentence, w);
-          return parts ? [{ saved: w, parts }] : [];
-        })
-        .slice(0, REVIEW_LIMIT),
-    [words]
-  );
-
-  const advance = () => {
-    if (revealed) setIndex((i) => (i + 1) % cards.length);
-    setRevealed(!revealed);
-  };
-
-  useEffect(() => {
-    if (cards.length === 0) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat) return;
-      // Leave Space alone in fields, on buttons (native click) and behind modals.
-      const target = e.target as Element;
-      if (
-        target.closest("input, textarea, select, button, a") ||
-        document.querySelector("[data-modal]")
-      ) {
-        return;
-      }
-      e.preventDefault();
-      advance();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  });
-
-  if (cards.length === 0) return null;
-  const position = index % cards.length;
-  const { saved, parts } = cards[position];
-
-  return (
-    <section className="flex min-w-0 flex-[2_1_320px] flex-col justify-between gap-[18px] rounded-[18px] bg-paper p-7 text-paper-ink" aria-label="Today's review">
-      <div className="flex justify-between text-paper-muted">
-        <span>Today's review</span>
-        <span>
-          {position + 1} of {cards.length}
-        </span>
-      </div>
-      <div aria-live="polite">
-        <p className="font-serif text-2xl leading-[1.5] wrap-anywhere" dir="auto">
-          “
-          {parts.map((part, i) =>
-            i % 2 === 0 ? (
-              part
-            ) : revealed ? (
-              <mark key={i} className="border-b-2 border-paper-mark bg-transparent text-paper-mark">{part}</mark>
-            ) : (
-              <span key={i} className="inline-block w-[110px] border-b-2 border-paper-mark" role="img" aria-label="blank" />
-            )
-          )}
-          ”
-        </p>
-        {revealed && (
-          <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-2 font-serif text-[22px]">
-            <strong>{saved.word}</strong>
-            {saved.translation && (
-              <span
-                className="ms-auto font-arabic text-2xl font-bold text-paper-mark"
-                dir={saved.translationLang === "ar" ? "rtl" : "auto"}
-                lang={saved.translationLang}
-              >
-                {saved.translation}
-              </span>
-            )}
-          </div>
-        )}
-      </div>
-      <button type="button" className="h-11 cursor-pointer rounded-xl bg-paper-ink px-1.5 py-px font-semibold text-paper focus-visible:outline-paper-mark" onClick={advance}>
-        {revealed ? "Next" : "Show word"} · Space
-      </button>
-    </section>
-  );
-};
-
 export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   recentDocuments,
+  aiState,
   errorMessage,
   onOpenDialog,
   onOpenRecent,
   onRemoveRecent,
 }) => {
   const [words, setWords] = useState<SavedWord[] | null>(null);
+  const [reviews, setReviews] = useState<ReviewEvent[] | null>(null);
+  const [today, setToday] = useState(() => dayOf(new Date()));
+
+  useEffect(() => {
+    window.pdfReaderAPI
+      .listReviews()
+      .then(setReviews)
+      .catch((err) => console.warn("Could not load the review history:", err));
+    // An app left open overnight gets the new day's cards.
+    const onFocus = () => setToday(dayOf(new Date()));
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
 
   useEffect(() => {
     const load = () => {
@@ -169,6 +100,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   const covers = useCovers(recentDocuments.map((d) => d.filePath));
   const latest = recentDocuments[0];
   const latestPercent = latest ? percentRead(latest) : null;
+  const week = reviews && weekStats(reviews, new Date());
   const weekStart = new Date(Date.now() - WEEK_MS).toISOString();
 
   return (
@@ -257,8 +189,25 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
               </div>
             </section>
           )}
-          {words && <TodaysReview words={words} />}
+          {words && reviews && (
+            <TodaysReview
+              key={today}
+              words={words}
+              reviews={reviews}
+              aiState={aiState}
+              onAnswered={(event) => setReviews((prev) => [...(prev ?? []), event])}
+            />
+          )}
         </div>
+
+        {week && (
+          <p className="text-muted">
+            This week: {week.answers} {week.answers === 1 ? "answer" : "answers"} on {week.days}{" "}
+            {week.days === 1 ? "day" : "days"}, {week.minutes}{" "}
+            {week.minutes === 1 ? "minute" : "minutes"}.
+            {week.remembered > 0 && ` ${count(week.remembered)} remembered after a week or more.`}
+          </p>
+        )}
 
         <section aria-label="All books">
           {latest && <h2 className={`mb-3.5 ${LABEL}`}>All books</h2>}

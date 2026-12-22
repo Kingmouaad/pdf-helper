@@ -164,6 +164,8 @@ export interface ChatRequest {
   messages: ChatMessage[];
   pageContext: string;
   selection?: string;
+  /** Ask or hint before giving the answer. */
+  hintFirst?: boolean;
 }
 
 export interface ChatStreamEvent {
@@ -198,7 +200,7 @@ export interface AIStateSnapshot {
 
 /* ---------- AI tools (structured answers rendered as cards) ---------- */
 
-export type AIToolName = "explain-figure" | "simplify" | "quiz" | "draw";
+export type AIToolName = "explain-figure" | "simplify" | "quiz" | "draw" | "sentence";
 
 export interface AIToolRequest {
   tool: AIToolName;
@@ -207,6 +209,8 @@ export interface AIToolRequest {
   selection?: string;
   /** PNG data URL of the boxed page region; required for "explain-figure". */
   imageDataUrl?: string;
+  /** The saved word to use; required for "sentence", where `selection` is the learner's sentence. */
+  word?: string;
   targetLanguage: string;
 }
 
@@ -219,6 +223,7 @@ export type AIToolResult =
   | { tool: "explain-figure"; summary: string; points: string[]; translation: string; terms: AITerm[] }
   | { tool: "simplify"; original: string; plain: string; translation: string }
   | { tool: "quiz"; question: string; options: string[]; correctIndex: number; explanation: string }
+  | { tool: "sentence"; correct: boolean; corrected: string; explanation: string }
   | { tool: "draw"; title: string; steps: Array<{ label: string; note?: string; ok?: boolean }> };
 
 export interface AIToolResponse {
@@ -261,6 +266,26 @@ export interface WordRepository {
   update(id: string, patch: Partial<SavedWord>): Promise<void>;
   list(filter?: WordFilter): Promise<SavedWord[]>;
   delete(id: string): Promise<void>;
+}
+
+/* ---------- Learning: review, known words, chapter check ---------- */
+
+export type ReviewGrade = "again" | "good";
+
+export interface ReviewEvent {
+  wordKey: string; // same key as buildEntries: trimmed, lower case
+  grade: ReviewGrade;
+  reviewedAt: string; // ISO date
+  seconds: number; // time on the card, at most 60
+}
+
+export type QuizResult = Extract<AIToolResult, { tool: "quiz" }>;
+
+export interface QuizAnswer {
+  documentPath: string;
+  pageNumber: number;
+  quiz: QuizResult;
+  correct: boolean; // the first choice only
 }
 
 /* ---------- Milestone 7: Export ---------- */
@@ -346,6 +371,20 @@ export interface PdfReaderAPI {
   updateWord: (id: string, patch: Partial<SavedWord>) => Promise<void>;
   listWords: (filter?: WordFilter) => Promise<SavedWord[]>;
   deleteWord: (id: string) => Promise<void>;
+
+  // Learning
+  addReview: (event: ReviewEvent) => Promise<void>;
+  /** Every answer, oldest first. */
+  listReviews: () => Promise<ReviewEvent[]>;
+  addKnownWord: (wordKey: string) => Promise<void>;
+  listKnownWords: () => Promise<string[]>;
+  saveQuizAnswer: (answer: QuizAnswer) => Promise<void>;
+  /** Questions of this book whose latest first choice was wrong. */
+  listMissedQuestions: (documentPath: string) => Promise<QuizAnswer[]>;
+  /** Asks where, then writes a copy of the vocabulary. Null when cancelled. */
+  backupVocabulary: () => Promise<string | null>;
+  /** Asks for a file, confirms, replaces the vocabulary and reloads the window. */
+  restoreVocabulary: () => Promise<boolean>;
 
   // Milestone 7: Export
   exportWords: (options: ExportOptions) => Promise<ExportResult>;

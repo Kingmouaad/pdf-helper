@@ -128,6 +128,82 @@ describe("SqliteWordRepository", () => {
         seenCount: 0,
       }),
     ]);
+    expect(repo.listReviews()).toEqual([]); // the new tables were added too
+    repo.close();
+  });
+
+  it("keeps reviews and known words, and refuses bad input", async () => {
+    const repo = new SqliteWordRepository(await makeTempDir());
+    const review = { wordKey: "quorum", grade: "good" as const, reviewedAt: "2026-12-22T10:00:00.000Z", seconds: 12 };
+    repo.addReview(review);
+    repo.addReview({ ...review, grade: "again", seconds: 900 });
+    expect(repo.listReviews()).toEqual([review, { ...review, grade: "again", seconds: 60 }]);
+    expect(() => repo.addReview({ ...review, grade: "easy" as "good" })).toThrow();
+    expect(() => repo.addReview({ ...review, wordKey: " " })).toThrow();
+    expect(() => repo.addReview({ ...review, reviewedAt: "soon" })).toThrow();
+
+    repo.addKnownWord("Shard");
+    repo.addKnownWord("shard");
+    expect(repo.listKnownWords()).toEqual(["shard"]);
+    repo.close();
+  });
+
+  it("returns a missed question until its latest answer is right", async () => {
+    const dir = await makeTempDir();
+    const repo = new SqliteWordRepository(dir);
+    const quiz = { tool: "quiz" as const, question: "Why?", options: ["a", "b", "c"], correctIndex: 1, explanation: "e" };
+    const missed = { documentPath: "C:\\b.pdf", pageNumber: 4, quiz, correct: false };
+    repo.saveQuizAnswer(missed);
+    expect(repo.listMissedQuestions("C:\\b.pdf")).toEqual([missed]);
+    expect(repo.listMissedQuestions("other.pdf")).toEqual([]);
+    repo.saveQuizAnswer({ ...missed, correct: true });
+    expect(repo.listMissedQuestions("C:\\b.pdf")).toEqual([]);
+    expect(() => repo.saveQuizAnswer({ ...missed, quiz: { ...quiz, correctIndex: 9 } })).toThrow();
+
+    const raw = new DatabaseSync(path.join(dir, "vocabulary.db"));
+    raw.exec("INSERT INTO quiz_answers (document_path, page_number, question, correct, answered_at) VALUES ('x', 1, '{bad', 0, '')");
+    raw.close();
+    expect(repo.listMissedQuestions("x")).toEqual([]);
+    repo.close();
+  });
+
+  it("backs up, restores and leaves a safety copy", async () => {
+    const dir = await makeTempDir();
+    const backup = path.join(await makeTempDir(), "my backup.db");
+    const repo = new SqliteWordRepository(dir);
+    await repo.save(sampleWord());
+    await fs.writeFile(backup, "an older file");
+    repo.backupTo(backup);
+
+    await repo.update("w-1", { translation: "changed" });
+    await repo.save(sampleWord({ id: "w-2" }));
+    repo.restoreFrom(backup);
+    expect((await repo.list()).map((w) => [w.id, w.translation])).toEqual([["w-1", "ينشر"]]);
+    await repo.save(sampleWord({ id: "w-3" })); // still works after the swap
+
+    const safety = (await fs.readdir(dir)).filter((f) => f.includes("before-restore"));
+    expect(safety).toHaveLength(1);
+    repo.restoreFrom(path.join(dir, safety[0]!));
+    expect(await repo.list()).toHaveLength(2);
+    repo.close();
+    repo.close(); // the app may close it twice
+    expect((await fs.readdir(dir)).filter((f) => /restore$|tmp$|-wal$/.test(f))).toEqual([]);
+  });
+
+  it("refuses a file that is not a backup and changes nothing", async () => {
+    const dir = await makeTempDir();
+    const repo = new SqliteWordRepository(dir);
+    await repo.save(sampleWord());
+    const text = path.join(dir, "notes.db");
+    await fs.writeFile(text, "hello ".repeat(500));
+    const other = path.join(dir, "other.db");
+    const db = new DatabaseSync(other);
+    db.exec("CREATE TABLE cats (name TEXT)");
+    db.close();
+    for (const file of [text, other, path.join(dir, "missing.db"), path.join(dir, "vocabulary.db")]) {
+      expect(() => repo.restoreFrom(file)).toThrow();
+    }
+    expect(await repo.list()).toHaveLength(1);
     repo.close();
   });
 });

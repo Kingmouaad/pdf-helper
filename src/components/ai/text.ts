@@ -1,13 +1,16 @@
 import type { AIToolName, AIToolResult } from "../../shared/types";
 
-export const TOOL_LABELS: Record<AIToolName, string> = {
+/** The tools of the Ask AI panel. "sentence" belongs to the review card. */
+export type PanelTool = Exclude<AIToolName, "sentence">;
+
+export const TOOL_LABELS: Record<PanelTool, string> = {
   "explain-figure": "Explain figure",
   draw: "Draw it",
   simplify: "Simplify",
   quiz: "Quiz me",
 };
 
-export const TOOL_QUESTIONS: Record<AIToolName, string> = {
+export const TOOL_QUESTIONS: Record<PanelTool, string> = {
   "explain-figure": "What does this figure show?",
   draw: "Draw this for me",
   simplify: "Say it more simply",
@@ -43,6 +46,8 @@ export function resultToText(result: AIToolResult, picked?: number): string {
         // Never give the answer away before it has been found.
         picked === result.correctIndex ? `Correct. ${result.explanation}` : "",
       ].join("\n");
+    case "sentence":
+      return result.corrected;
     case "draw":
       return [
         result.title,

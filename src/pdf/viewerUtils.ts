@@ -182,3 +182,10 @@ export function chapterSpans(outline: OutlineNode[], totalPages: number): Chapte
   if (firstStart > 1) spans.unshift({ title: "", start: 1, end: firstStart - 1, node: null });
   return spans;
 }
+
+/** Up to `max` different pages, spread evenly over a chapter. */
+export function checkPages({ start, end }: { start: number; end: number }, max: number): number[] {
+  const length = end - start + 1;
+  const n = Math.min(max, length);
+  return Array.from({ length: n }, (_, i) => start + Math.floor(((i + 0.5) * length) / n));
+}

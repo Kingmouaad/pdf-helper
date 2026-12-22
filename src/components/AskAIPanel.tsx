@@ -3,15 +3,22 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import type {
   AIStateSnapshot,
   AITerm,
-  AIToolName,
   AIToolResult,
   ChatMessage,
   ProviderSummary,
+  QuizAnswer,
 } from "../shared/types";
 import { extractPageContextWindow } from "../pdf/pageContext";
 import { lemmatizeWord } from "../pdf/lemmatizer";
+import { checkPages, type ChapterSpan } from "../pdf/viewerUtils";
 import { speakSentences, splitSentences, stopPronunciation } from "../audio/pronunciation";
-import { resultToText, stripMarkdown, TOOL_LABELS, TOOL_QUESTIONS } from "./ai/text";
+import {
+  resultToText,
+  stripMarkdown,
+  TOOL_LABELS,
+  TOOL_QUESTIONS,
+  type PanelTool,
+} from "./ai/text";
 import { ToolCard } from "./ai/ToolCard";
 import { Icon } from "./Icon";
 import { MarkdownContent } from "./MarkdownContent";
@@ -38,6 +45,9 @@ interface AskAIPanelProps {
   attachedImage: string | null;
   onClearAttachedImage: () => void;
   onRequestFigureSelect: () => void;
+  /** Set when the reader asks to check a chapter. */
+  chapterCheck: ChapterSpan | null;
+  onClearChapterCheck: () => void;
   documentTitle: string;
   documentPath: string;
   onWordSaved: () => void;
@@ -47,9 +57,20 @@ interface AskAIPanelProps {
 interface Question {
   page: number;
   question: string;
-  tool?: AIToolName;
+  tool?: PanelTool;
   image?: string;
+  hint?: boolean; // hint before the answer
+  check?: boolean; // part of a chapter check
 }
+
+/** A chapter check: missed questions first, then one new question for each page. */
+interface ChapterCheck {
+  steps: Array<{ page: number; missed?: QuizAnswer }>;
+  index: number;
+  right: number; // on the first try
+}
+
+const CHECK_QUESTIONS = 5;
 
 interface Turn extends Question {
   id: string;
@@ -63,14 +84,34 @@ interface Turn extends Question {
 }
 
 const READ_ALOUD_KEY = "pdf-vocab-reader:read-aloud";
+const HINT_FIRST_KEY = "pdf-vocab-reader:hint-first";
 
-function loadReadAloud(): boolean {
+function loadFlag(key: string): boolean {
   try {
-    return window.localStorage.getItem(READ_ALOUD_KEY) === "true";
+    return window.localStorage.getItem(key) === "true";
   } catch {
     return false;
   }
 }
+
+function saveFlag(key: string, on: boolean): void {
+  try {
+    window.localStorage.setItem(key, String(on));
+  } catch {
+    // private mode: the switch still works for this session
+  }
+}
+
+const Switch: React.FC<{ on: boolean; onClick: () => void; children: React.ReactNode }> = ({
+  on,
+  onClick,
+  children,
+}) => (
+  <button type="button" role="switch" aria-checked={on} className={aiBtn.switch} onClick={onClick}>
+    <span className="relative h-[18px] w-[30px] rounded-full bg-line-strong group-aria-checked/switch:bg-accent after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-ink after:transition-transform after:duration-150 after:ease-out after:content-[''] group-aria-checked/switch:after:[transform:translateX(12px)]" aria-hidden="true" />
+    {children}
+  </button>
+);
 
 function toMessages(turns: Turn[]): ChatMessage[] {
   return turns.flatMap((t) => {
@@ -86,7 +127,7 @@ function toMessages(turns: Turn[]): ChatMessage[] {
 }
 
 /** Never promises "this computer" when a cloud provider could take over as fallback. */
-function privacyNotice(
+export function privacyNotice(
   active: ProviderSummary,
   all: ProviderSummary[]
 ): { text: string; local: boolean } {
@@ -114,6 +155,8 @@ const Panel: React.FC<AskAIPanelProps> = ({
   attachedImage,
   onClearAttachedImage,
   onRequestFigureSelect,
+  chapterCheck,
+  onClearChapterCheck,
   documentTitle,
   documentPath,
   onWordSaved,
@@ -121,7 +164,10 @@ const Panel: React.FC<AskAIPanelProps> = ({
 }) => {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
-  const [readAloud, setReadAloud] = useState(loadReadAloud);
+  const [readAloud, setReadAloud] = useState(() => loadFlag(READ_ALOUD_KEY));
+  const [hintFirst, setHintFirst] = useState(() => loadFlag(HINT_FIRST_KEY));
+  const [check, setCheck] = useState<ChapterCheck | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [preparing, setPreparing] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
@@ -165,17 +211,13 @@ const Panel: React.FC<AskAIPanelProps> = ({
 
   // Reads storage, not state: the stream listener below is bound once.
   const autoSpeak = (id: string, text: string) => {
-    if (loadReadAloud()) void speak(id, text);
+    if (loadFlag(READ_ALOUD_KEY)) void speak(id, text);
   };
 
   const toggleReadAloud = () => {
     const next = !readAloud;
     setReadAloud(next);
-    try {
-      window.localStorage.setItem(READ_ALOUD_KEY, String(next));
-    } catch {
-      // private mode: the toggle still works for this session
-    }
+    saveFlag(READ_ALOUD_KEY, next);
     if (!next) stopSpeech();
   };
 
@@ -197,7 +239,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
     cancelRequest();
     stopSpeech();
     const id = crypto.randomUUID();
-    const { page, question, tool, image } = q;
+    const { page, question, tool, image, hint, check } = q;
     setTurns((prev) => [
       ...prev,
       {
@@ -206,6 +248,8 @@ const Panel: React.FC<AskAIPanelProps> = ({
         question,
         tool,
         image,
+        hint,
+        check,
         answer: "",
         pending: Boolean(activeProvider),
         error: activeProvider ? undefined : "No AI provider is configured.",
@@ -218,13 +262,15 @@ const Panel: React.FC<AskAIPanelProps> = ({
     try {
       const context = (await extractPageContextWindow(pdfDoc, page)).text;
       if (activeRequestIdRef.current !== id) return;
-      const selection = attachedSelection ?? undefined;
+      // A chapter check is about the page, not about the text selected before it.
+      const selection = check ? undefined : (attachedSelection ?? undefined);
 
       if (!tool) {
         await window.pdfReaderAPI.startChat(id, {
           messages: [...toMessages(history), { role: "user", content: question }],
           pageContext: context,
           selection,
+          hintFirst: hint,
         });
         return;
       }
@@ -323,7 +369,86 @@ const Panel: React.FC<AskAIPanelProps> = ({
     lastTurnRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [turns.length, lastHasCard]);
 
-  const runTool = (tool: AIToolName) => {
+  const askStep = (step: ChapterCheck["steps"][number]) => {
+    if (!step.missed) {
+      void ask({ page: step.page, question: TOOL_QUESTIONS.quiz, tool: "quiz", check: true });
+      return;
+    }
+    cancelRequest();
+    stopSpeech();
+    const turn: Turn = {
+      id: crypto.randomUUID(),
+      page: step.page,
+      question: "A question you missed before",
+      tool: "quiz",
+      check: true,
+      answer: "",
+      result: step.missed.quiz,
+      pending: false,
+    };
+    setTurns((prev) => [...prev, turn]);
+  };
+
+  const startCheck = async (span: ChapterSpan) => {
+    setCheckError(null);
+    const missed = await window.pdfReaderAPI.listMissedQuestions(documentPath).catch((err) => {
+      console.warn("Loading missed questions failed:", err);
+      return [];
+    });
+    const again = missed
+      .filter((m) => m.pageNumber >= span.start && m.pageNumber <= span.end)
+      .slice(0, CHECK_QUESTIONS)
+      .map((m) => ({ page: m.pageNumber, missed: m }));
+    const steps: ChapterCheck["steps"] = [
+      ...again,
+      ...checkPages(span, CHECK_QUESTIONS - again.length).map((page) => ({ page })),
+    ];
+    setCheck({ steps, index: 0, right: 0 });
+    askStep(steps[0]);
+  };
+
+  useEffect(() => {
+    if (!chapterCheck) return;
+    // Deferred for the same reason as the picture above.
+    const timer = window.setTimeout(() => {
+      void startCheck(chapterCheck);
+      onClearChapterCheck();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [chapterCheck]);
+
+  const checkTurn = check && turns.filter((t) => t.check).at(-1);
+  const checkDone = check !== null && check.index >= check.steps.length;
+
+  /** The next question starts only when asked for: each one is an AI call. */
+  const nextStep = () => {
+    if (!check) return;
+    if (checkTurn?.pending) cancelRequest();
+    const index = check.index + 1;
+    setCheck({ ...check, index });
+    if (index < check.steps.length) askStep(check.steps[index]);
+  };
+
+  const stopCheck = () => {
+    if (checkTurn?.pending) cancelRequest();
+    setCheck(null);
+  };
+
+  const pick = (turn: Turn, picked: number) => {
+    patch(turn.id, { picked });
+    // Only the first choice counts: after it, the card says what is right.
+    if (!turn.check || turn.picked !== undefined || turn.result?.tool !== "quiz") return;
+    const correct = picked === turn.result.correctIndex;
+    if (correct) setCheck((prev) => prev && { ...prev, right: prev.right + 1 });
+    window.pdfReaderAPI
+      .saveQuizAnswer({ documentPath, pageNumber: turn.page, quiz: turn.result, correct })
+      .catch((err) => {
+        console.warn("Saving the quiz answer failed:", err);
+        setCheckError("Your answer was not saved, so this question may not come back.");
+      });
+  };
+
+  const runTool = (tool: PanelTool) => {
     if (tool === "explain-figure") onRequestFigureSelect();
     else void ask({ page: currentPage, question: TOOL_QUESTIONS[tool], tool });
   };
@@ -332,7 +457,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
     const question = input.trim();
     if (!question || busy || !activeProvider) return;
     setInput("");
-    void ask({ page: currentPage, question });
+    void ask({ page: currentPage, question, hint: hintFirst });
   };
 
   const saveTerm = async (turn: Turn, term: AITerm) => {
@@ -370,6 +495,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
                 cancelRequest();
                 stopSpeech();
                 setTurns([]);
+                setCheck(null);
               }}
             >
               Clear
@@ -405,16 +531,18 @@ const Panel: React.FC<AskAIPanelProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={readAloud}
-            className={aiBtn.switch}
-            onClick={toggleReadAloud}
-          >
-            <span className="relative h-[18px] w-[30px] rounded-full bg-line-strong group-aria-checked/switch:bg-accent after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-ink after:transition-transform after:duration-150 after:ease-out after:content-[''] group-aria-checked/switch:after:[transform:translateX(12px)]" aria-hidden="true" />
+          <Switch on={readAloud} onClick={toggleReadAloud}>
             Read answers aloud
-          </button>
+          </Switch>
+          <Switch
+            on={hintFirst}
+            onClick={() => {
+              setHintFirst(!hintFirst);
+              saveFlag(HINT_FIRST_KEY, !hintFirst);
+            }}
+          >
+            Hint first
+          </Switch>
           {speakingId ? (
             <button type="button" className={aiBtn.accent} onClick={stopSpeech}>
               <Icon name="stop" /> Stop voice
@@ -430,7 +558,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
         )}
 
         <div className="grid grid-cols-4 gap-1.5">
-          {(Object.keys(TOOL_LABELS) as AIToolName[]).map((tool) => (
+          {(Object.keys(TOOL_LABELS) as PanelTool[]).map((tool) => (
             <button
               key={tool}
               type="button"
@@ -478,7 +606,9 @@ const Panel: React.FC<AskAIPanelProps> = ({
                   type="button"
                   className={`${aiBtn.option} border-line-strong`}
                   disabled={!activeProvider}
-                  onClick={() => void ask({ page: currentPage, question: prompt })}
+                  onClick={() =>
+                    void ask({ page: currentPage, question: prompt, hint: hintFirst })
+                  }
                 >
                   {prompt}
                 </button>
@@ -516,7 +646,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
                   result={t.result}
                   targetLanguage={targetLanguage}
                   picked={t.picked}
-                  onPick={(picked) => patch(t.id, { picked })}
+                  onPick={(picked) => pick(t, picked)}
                   onSaveTerm={(term) => saveTerm(t, term)}
                 />
               ) : (
@@ -548,6 +678,16 @@ const Panel: React.FC<AskAIPanelProps> = ({
               {!t.pending && speakText && (
                 <>
                   <div className="flex flex-wrap gap-1.5">
+                    {t.hint && (
+                      <button
+                        type="button"
+                        className={aiBtn.accent}
+                        disabled={busy || !activeProvider}
+                        onClick={() => followUp("Show me the full answer now.")}
+                      >
+                        Show the answer
+                      </button>
+                    )}
                     <button type="button" className={aiBtn.plain} onClick={() => onGoToPage(t.page)}>
                       From page {t.page}
                     </button>
@@ -595,6 +735,39 @@ const Panel: React.FC<AskAIPanelProps> = ({
           );
         })}
       </div>
+
+      {check && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-3 py-2"
+          role="group"
+          aria-label="Chapter check"
+        >
+          <span role="status">
+            {checkDone
+              ? `Chapter check done: ${check.right} of ${check.steps.length} right on the first try.`
+              : `Chapter check: ${check.index + 1} of ${check.steps.length}`}
+          </span>
+          <div className="flex gap-1.5">
+            {!checkDone && (
+              <button type="button" className={aiBtn.accent} onClick={nextStep}>
+                {checkTurn?.picked === undefined
+                  ? "Skip this question"
+                  : check.index + 1 < check.steps.length
+                    ? "Next question"
+                    : "Finish"}
+              </button>
+            )}
+            <button type="button" className={aiBtn.plain} onClick={stopCheck}>
+              {checkDone ? "Close" : "Stop"}
+            </button>
+          </div>
+          {checkError && (
+            <div className={AI_NOTE} role="alert">
+              {checkError}
+            </div>
+          )}
+        </div>
+      )}
 
       <form
         className="flex items-end gap-2 border-t border-line px-3 py-2.5"

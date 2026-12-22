@@ -188,6 +188,11 @@
   text-decoration: underline 1px var(--mark-faint);
 }
 
+/* Text found with Ctrl+F. */
+::highlight(found) {
+  background-color: rgba(255, 196, 0, 0.45);
+}
+
 /* pdf.js builds the text layer, so its elements can't carry our classes. */
 [data-page-number] .textLayer ::selection {
   background: rgba(232, 162, 122, 0.32);

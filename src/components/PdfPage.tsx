@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TextLayer, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import { CSS_UNITS } from "../pdf/pdfWorker";
+import { findPattern } from "../pdf/find";
 import { linkAt, readLinks, type PageLink } from "../pdf/links";
 import {
   findMatches,
@@ -280,6 +281,29 @@ const HashiyaNotes: React.FC<HashiyaProps> = ({
   );
 };
 
+/** Paints the text found by Ctrl+F on this page. */
+const FoundText: React.FC<{
+  layerRef: React.RefObject<HTMLDivElement | null>;
+  ready: boolean;
+  query: string;
+}> = ({ layerRef, ready, query }) => {
+  useEffect(() => {
+    const layer = layerRef.current;
+    const pattern = findPattern(query);
+    if (!ready || !layer || !pattern || !CSS.highlights) return;
+    let highlight = CSS.highlights.get("found");
+    if (!highlight) CSS.highlights.set("found", (highlight = new Highlight()));
+    highlight.priority = 1; // above the underlines of saved words
+    const { text, range } = indexTextLayer(layer);
+    const ranges = Array.from(text.matchAll(pattern), (m) => range(m.index, m.index + m[0].length));
+    for (const r of ranges) highlight.add(r);
+    return () => {
+      for (const r of ranges) highlight.delete(r);
+    };
+  }, [layerRef, ready, query]);
+  return null;
+};
+
 type Box = { x: number; y: number; w: number; h: number };
 
 /** Drag a box over the page; the region is cropped from the canvas (CSS filters don't apply). */
@@ -372,6 +396,8 @@ interface PdfPageProps {
   /** Present only while the user is picking a figure. */
   onFigureCaptured?: (imageDataUrl: string, pageNumber: number) => void;
   onFollowLink: (link: PageLink, fromPage: number) => void;
+  /** Text to mark on the page; empty for none. */
+  findQuery: string;
 }
 
 export const PdfPage: React.FC<PdfPageProps> = React.memo(
@@ -387,6 +413,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
     onSetSeen,
     onFigureCaptured,
     onFollowLink,
+    findQuery,
   }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -640,6 +667,13 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
             entries={entries}
             onSeen={onSeen}
             onSetSeen={onSetSeen}
+          />
+        )}
+        {findQuery && isActiveRegion && (
+          <FoundText
+            layerRef={textLayerRef}
+            ready={renderStatus === "done" && renderScale === scale}
+            query={findQuery}
           />
         )}
         {onFigureCaptured && (

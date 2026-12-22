@@ -222,7 +222,9 @@ export function buildChatMessages(req: ChatRequest) {
     "- Prefer short paragraphs (2–4 sentences). Avoid walls of text.",
     "- Bold key terms on first use. Do not wrap the whole answer in a code fence.",
     "- Do not dump raw JSON unless the user explicitly asks for JSON.",
-    "- If explaining a concept: start with a one-line summary, then details, then a simple example.",
+    req.hintFirst
+      ? "- HINT FIRST: do not give the answer yet. Give one short hint, or ask the reader one short question about what they think. If the reader has already tried in this conversation, say what is right and what is wrong, then give the answer."
+      : "- If explaining a concept: start with a one-line summary, then details, then a simple example.",
     "--- PAGE CONTEXT ---",
     req.pageContext.slice(0, 14000),
     "--- END PAGE CONTEXT ---",

@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  buildChatMessages,
   OpenAICompatibleProvider,
   parseAndValidateContextExplanation,
 } from "../electron/ai/openaiCompatibleProvider";
@@ -404,5 +405,17 @@ describe("ProviderRegistry.runTool privacy", () => {
     ).rejects.toThrow();
     expect(hosts).not.toContain("cloud.example");
     expect(hosts).toContain("localhost:11434");
+  });
+});
+
+describe("hint first", () => {
+  const chat = { messages: [{ role: "user" as const, content: "Why?" }], pageContext: "p" };
+  const system = (hintFirst?: boolean) => buildChatMessages({ ...chat, hintFirst })[0].content;
+
+  it("replaces the summary rule only when it is on", () => {
+    expect(system(true)).toContain("HINT FIRST");
+    expect(system(true)).not.toContain("one-line summary");
+    expect(system()).toContain("one-line summary");
+    expect(system()).not.toContain("HINT FIRST");
   });
 });

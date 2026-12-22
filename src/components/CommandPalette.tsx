@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
+import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { SavedWord } from "../shared/types";
+import { findOnPage, findPattern } from "../pdf/find";
+import { pageText } from "../pdf/pageContext";
 import type { OutlineNode } from "../pdf/viewerUtils";
 import { MUTED, MUTED_TINY } from "./ui";
 
@@ -14,12 +17,17 @@ interface CommandPaletteProps {
   outline: OutlineNode[];
   /** 0 when no book is open. */
   totalPages: number;
+  /** Set: search the text of this book instead of commands, chapters and words. */
+  findIn: PDFDocumentProxy | null;
   onGoToPage: (page: number) => void;
+  onFind: (page: number, query: string) => void;
   onJumpToWord: (word: SavedWord) => void;
   onClose: () => void;
 }
 
 const MAX_PER_GROUP = 20;
+const MAX_FOUND_PAGES = 100;
+const FIND_DELAY_MS = 200;
 
 function flatten(nodes: OutlineNode[]): OutlineNode[] {
   return nodes.flatMap((n) => [n, ...flatten(n.items)]);
@@ -29,7 +37,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   commands,
   outline,
   totalPages,
+  findIn,
   onGoToPage,
+  onFind,
   onJumpToWord,
   onClose,
 }) => {
@@ -45,12 +55,63 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     window.pdfReaderAPI.listWords().then(setWords, () => setWords([]));
   }, []);
 
+  const [found, setFound] = useState<Array<{ page: number; snippet: string; count: number }>>([]);
+  const [findStatus, setFindStatus] = useState("");
+
+  // Page by page, so the first results show while the rest of the book is still read.
+  useEffect(() => {
+    if (!findIn) return;
+    setFound([]);
+    setFindStatus("");
+    const pattern = findPattern(query);
+    if (!pattern) return;
+    let cancelled = false;
+    const search = async () => {
+      const hits: typeof found = [];
+      let shownAt = performance.now();
+      for (let page = 1; page <= findIn.numPages && hits.length < MAX_FOUND_PAGES; page++) {
+        const hit = findOnPage(await pageText(findIn, page), pattern);
+        if (cancelled) return;
+        if (hit) hits.push({ page, ...hit });
+        if (performance.now() - shownAt > 150) {
+          shownAt = performance.now();
+          setFound([...hits]);
+          setFindStatus(`Searching page ${page} of ${findIn.numPages}…`);
+        }
+      }
+      setFound(hits);
+      setFindStatus(
+        hits.length === 0
+          ? "Not found in this book."
+          : hits.length === MAX_FOUND_PAGES
+            ? `The first ${MAX_FOUND_PAGES} pages with this text.`
+            : `Found on ${hits.length} ${hits.length === 1 ? "page" : "pages"}.`
+      );
+    };
+    const timer = window.setTimeout(() => {
+      search().catch((err) => {
+        console.warn("Searching the book failed:", err);
+        if (!cancelled) setFindStatus("The search stopped because a page could not be read.");
+      });
+    }, FIND_DELAY_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [query, findIn]);
+
   const q = query.trim().toLowerCase();
   const matches = (...texts: Array<string | undefined>) =>
     texts.some((t) => t?.toLowerCase().includes(q));
   const pageQuery = Number(/^(?:p(?:age)?\s*)?(\d+)$/.exec(q)?.[1]);
 
-  const items: PaletteCommand[] = [
+  const items: PaletteCommand[] = findIn
+    ? found.map(({ page, snippet, count }) => ({
+        label: snippet,
+        hint: count > 1 ? `p. ${page} · ${count} times` : `p. ${page}`,
+        run: () => onFind(page, query),
+      }))
+    : [
     ...(pageQuery >= 1 && pageQuery <= totalPages
       ? [{ label: `Go to page ${pageQuery}`, run: () => onGoToPage(pageQuery) }]
       : []),
@@ -110,7 +171,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       <input
         type="text"
         className="h-[52px] w-full border-b border-line px-4 focus-visible:-outline-offset-2"
-        placeholder="Page number, chapter, saved word or command"
+        placeholder={findIn ? "Search the text of this book" : "Page number, chapter, saved word or command"}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);
@@ -119,7 +180,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         onKeyDown={handleKeyDown}
         autoFocus
         role="combobox"
-        aria-label="Search words, pages, chapters"
+        aria-label={findIn ? "Search this book" : "Search words, pages, chapters"}
         aria-expanded="true"
         aria-controls="palette-list"
         aria-activedescendant={items.length > 0 ? `palette-item-${index}` : undefined}
@@ -136,11 +197,17 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             onClick={() => choose(item)}
           >
             <span dir="auto">{item.label}</span>
-            {item.hint && <span className={MUTED_TINY}>{item.hint}</span>}
+            {item.hint && <span className={`shrink-0 ${MUTED_TINY}`}>{item.hint}</span>}
           </li>
         ))}
       </ul>
-      {items.length === 0 && <div className={`p-4 ${MUTED}`}>No matches</div>}
+      {findIn ? (
+        <div className={`p-4 empty:hidden ${MUTED}`} role="status">
+          {findStatus}
+        </div>
+      ) : (
+        items.length === 0 && <div className={`p-4 ${MUTED}`}>No matches</div>
+      )}
     </dialog>
   );
 };
