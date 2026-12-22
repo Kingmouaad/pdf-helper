@@ -76,6 +76,21 @@ Small things that matter, in the same file:
 - `:focus-visible` draws a clear ring for keyboard users, but not for mouse clicks.
 - `prefers-reduced-motion` turns animations off for people who get sick from motion.
 
+### Styling with Tailwind
+
+The styles used to live in long CSS files. Now each component carries its own, as Tailwind classes in
+`className`. When you delete a component, its styles go with it, so unused CSS cannot pile up.
+
+- **`src/index.css`** keeps only what classes cannot say: the design tokens, page themes, word
+  underlines, and rules for the text layer that pdf.js builds.
+- **`src/components/ui.ts`** holds class strings used in several files, for example `btn("primary")`.
+- **Set each property once.** With `p-2 p-4` on one element, the order in `className` does not decide
+  the winner. The order in the generated CSS does.
+- **Write class names in full.** Tailwind reads your files as text. It finds `bg-accent`, but not
+  `"bg-" + name`.
+- **Code never looks for a style class.** It looks for `data-` attributes, such as `data-modal` or
+  `data-ui="popup"`. You can then change the look without breaking the behaviour.
+
 ### Screen layout
 
 ```
@@ -127,8 +142,8 @@ another PDF reader.
 words in one box. It uses the browser's own `<dialog>` element, which gives focus handling and
 `Esc` for free. **Use the platform before you write your own.**
 
-**WelcomeScreen** (`WelcomeScreen.tsx`): an empty screen is wasted space. It offers *continue
-reading* and a short review: your sentence with the saved word hidden. Trying to remember before
+**WelcomeScreen** (`WelcomeScreen.tsx`): an empty screen is wasted space. It shows your books by
+their first page, and offers *continue reading* and a short review: your sentence with the saved word hidden. Trying to remember before
 seeing the answer teaches more than reading it again.
 
 **VocabularyDrawer** (`VocabularyDrawer.tsx`): search, filter, edit, jump to the page, export,
@@ -171,7 +186,7 @@ and interfaces for little value.
 
 | Problem | Example | Why it hurts |
 | --- | --- | --- |
-| Very large files | `App.tsx` (about 750 lines, about 20 state variables), `SelectionPopup` (670), `AskAIPanel` (620) | Hard to read, and one change can break something far away. |
+| Very large files | `App.tsx` (about 750 lines, about 20 state variables), `SelectionPopup` (680), `AskAIPanel` (650) | Hard to read, and one change can break something far away. |
 | Components do too much | `SelectionPopup` fetches data, plays sound, builds the saved record and draws the UI | You cannot test the logic without the UI. A `useWordLookup` hook would split it. |
 | One class, many jobs | `ProviderRegistry` stores settings, caches, and runs requests | Breaks the *Single Responsibility* principle. |
 | Shared code in the wrong place | Prompt builders and JSON parsing live in `openaiCompatibleProvider.ts`, but other providers and tools import them | The file name no longer tells the truth. |
@@ -202,8 +217,8 @@ and interfaces for little value.
    "All AI providers failed", which points you to the wrong place.
 
 2. **Explanation streaming is half built.** `main.ts` sends `ai:explain-stream` events, but no
-   component listens. The popup shows the explanation only when it is complete. The README says it
-   streams live; that is not true today.
+   component listens. The popup shows the explanation only when it is complete. Chat does stream
+   live; the popup does not.
 
 3. **The privacy rule covers only pictures.** A figure meant for a local model never goes to a cloud
    model. Text (chat, explanation, Simplify, Quiz, Draw) *can* fall back from local to cloud. The
@@ -295,7 +310,7 @@ because the meaning can be different. The cache holds 500 entries and removes th
 - The voice model download is checked for size before it is accepted.
 - Database queries use `?` parameters, which stops SQL injection.
 - Export draws Arabic with the browser engine and prints it to PDF, so letters join correctly.
-- 14 test files with 64 tests.
+- 16 test files with 69 tests.
 
 ---
 
@@ -385,6 +400,15 @@ mouse pass through to the text, and a click is matched by position, so you can s
 inside a link. A click waits 300 ms, so a double-click selects the word instead of jumping. Web links
 go to your normal browser, and the main process allows only `http`, `https` and `mailto`.
 
+### 5.10 Book covers
+
+The library shows the first page of each book. `covers.ts` draws page 1 once, 400 pixels wide, and
+keeps it as a small JPEG in `localStorage`. Books are done one at a time, so the home screen stays
+usable. Until the picture is ready, or if the file is gone, you see a coloured cover with the title.
+
+Limits: `localStorage` has room for about two hundred covers, and a cover is not redrawn when the file
+changes.
+
 ---
 
 ## 6. Lessons for you as an engineer
@@ -409,7 +433,7 @@ go to your normal browser, and the main process allows only `http`, `https` and 
 | --- | --- | --- |
 | 1 | Fix the save queue and write a test where the first write fails | Promises, testing failure |
 | 2 | Write one `getActiveProvider()` and use it in all three places | Removing duplication safely |
-| 3 | Delete the unused CSS rules and check every screen | Reading code carefully |
+| 3 | Redraw a book's cover when its file changes (5.10) | Cache invalidation |
 | 4 | Add a time limit to AI requests so fallback works for a hung server | `AbortSignal.any` and `AbortSignal.timeout` |
 | 5 | Move the lookup logic of `SelectionPopup` into a `useWordLookup` hook | Separating logic from UI |
 | 6 | Connect the explanation stream to the popup | Events across processes |

@@ -158,8 +158,8 @@ keep missing. Both are in phase 3.
 ## 5. The implementation plan
 
 Rules for every phase: finish and use one phase before the next. No new npm package is needed. Run
-`npm test` and `npm run build` after each step. Component styling is moving to Tailwind, so copy the style
-of the code you find on that day.
+`npm test` and `npm run build` after each step. Style new parts with Tailwind classes, and reuse the
+shared ones in `src/components/ui.ts` (see [PROJECT_GUIDE.md](PROJECT_GUIDE.md#styling-with-tailwind)).
 
 ### Phase 1. A daily review that remembers (M)
 

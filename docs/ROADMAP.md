@@ -10,6 +10,8 @@ For learning features (review, quizzes, chapter preparation), see [FEATURE_IDEAS
 | --- | --- |
 | Performance | Entry bundle 2,401 KB -> ~720 KB (lazy lemmatizer lexicon), binary-search page tracking, debounced canvas re-render with a pixel cap, cached state writes, memoized viewer. See the README "Performance notes". |
 | Reliability | Reading-state writes recover after a failed write; Escape closes dialogs; render errors are now logged instead of swallowed. |
+| Styling | Moved from about 3,000 lines of CSS files to Tailwind 4 classes, with the same look. See the project guide. |
+| Links in a PDF | Links inside a book jump to their place. Web and mail links open in the normal browser. |
 | Desktop build | `npm run pack` (unpacked app) and `npm run dist` (Windows NSIS installer) via `electron-builder`. Native ONNX/sharp modules are unpacked from the asar, the Kokoro model is cached in the user-data folder (the asar is read-only), and unused packages are excluded. |
 
 ## 2. Optimization backlog
@@ -155,6 +157,6 @@ Why this fits: the strip adds multi-document work without a second window; the t
 
 - **Memory with many open books.** Mitigated by the live-document cap and destroying idle documents.
 - **Thumbnails for very large or scanned PDFs** can be slow to render; generate lazily and in the background.
-- **Library thumbnails cache** needs invalidation when a file changes (key by path + size + mtime).
+- **Library covers** are cached by file path only. The cache still needs invalidation when a file changes (key by path + size + mtime).
 - **Installer size** is dominated by Electron itself (~340 MB unpacked); the ONNX runtime adds ~70 MB. A user-data model cache keeps the installer from carrying the 80 MB voice model.
 - **Unsigned installer** will trigger SmartScreen until signed.

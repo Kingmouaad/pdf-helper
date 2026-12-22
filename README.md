@@ -8,8 +8,8 @@ Built with **Electron + React 19 + TypeScript + Vite**, rendering with **pdf.js*
 except the lookups that are online by nature (see [Privacy & network use](#privacy--network-use)).
 
 <p align="center">
-  <img src="docs/screenshots/welcome.png" alt="Welcome screen with recent books and reading progress" width="49%" />
-  <img src="docs/screenshots/reader.png" alt="Reader with table of contents and reading-progress bar" width="49%" />
+  <img src="docs/screenshots/welcome.png" alt="Library with book covers, continue reading and today's review" width="49%" />
+  <img src="docs/screenshots/reader.png" alt="Reader with a word popup, underlined saved words and Arabic margin notes" width="49%" />
 </p>
 <p align="center"><sub>Screenshots use demo data.</sub></p>
 
@@ -17,13 +17,14 @@ except the lookups that are online by nature (see [Privacy & network use](#priva
 
 | Area | What it does |
 | --- | --- |
-| **Reader** | Smooth continuous scrolling, fit-width or custom zoom (50-300%), table of contents, page jump, drag & drop, and a reading-progress bar. |
+| **Reader** | Smooth continuous scrolling, fit-width or custom zoom (50-300%), table of contents, page jump, clickable links, drag & drop, page themes (white, sepia, night), focus mode and a progress bar split by chapter. |
+| **Library** | Your recent books with their first page as the cover, *Continue reading*, and a short review of your saved words. |
 | **Memory** | Remembers the last page, zoom mode and zoom level of every book (20 most recent) and reopens your last book on launch. |
 | **Select to learn** | Select a word or phrase to open a popup with the lemma (`propagating` -> `propagate`), IPA, dictionary meanings, the containing sentence, and a Wikipedia-based translation. |
-| **AI in context** | An LLM explains the word *as used in your sentence* (meaning in context, simple explanation, other senses, example, translation). Streams live, with provider fallback and caching. |
-| **Ask AI** | A chat panel that can use the current page, or a passage you attach, as context. Answers render Markdown. |
+| **AI in context** | An LLM explains the word *as used in your sentence* (meaning in context, simple explanation, other senses, example, translation), with provider fallback and caching. |
+| **Ask AI** | A chat panel that can use the current page, or a passage you attach, as context. Answers stream live and render Markdown. Four tools: explain a figure, simplify, quiz, draw. |
 | **Pronunciation** | Local text-to-speech with [Kokoro](https://github.com/hexgrad/kokoro) (no cloud, no API key) and a choice of voices. |
-| **Vocabulary** | Words are saved to a local SQLite database with their sentence, page and source book. Search, filter by book or date, edit translations, jump back to the exact page. |
+| **Vocabulary** | Words are saved to a local SQLite database with their sentence, page and source book. Search, filter by book or date, edit translations, jump back to the exact page. Saved words are underlined when you meet them again, with their translation in the margin. |
 | **Export** | Export your vocabulary to **PDF** (table or flash-card layout, with correct right-to-left Arabic shaping) or **CSV**. |
 
 Translation targets: Arabic, French, Spanish, German, Turkish, Chinese, Japanese.
@@ -49,7 +50,7 @@ npm run dev      # Vite dev server + Electron with hot reload
 | `npm test` | Runs the Vitest suite (`tests/`). |
 
 The installer is unsigned and uses the default Electron icon, so Windows SmartScreen will warn on first run.
-Planned work is tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
+Planned work is in [docs/README.md](docs/README.md) (learning features) and [docs/ROADMAP.md](docs/ROADMAP.md) (everything else).
 
 ## Using the app
 
@@ -65,7 +66,11 @@ Planned work is tracked in [docs/ROADMAP.md](docs/ROADMAP.md).
 | `Ctrl` + `O` | Open a PDF |
 | `Ctrl` + `=` / `Ctrl` + `-` | Zoom in / out |
 | `Ctrl` + `0` | Fit page width |
-| `Esc` | Close the popup or the open dialog |
+| `Ctrl` + `K` | Search commands, chapters, pages and saved words |
+| `F` | Focus mode |
+| `S` / `P` / `A` in the word popup | Save / pronounce / ask AI |
+| `Space` on the home screen | Next step of the review |
+| `Esc` | Close the popup or the open dialog, or leave focus mode |
 | `Enter` / `Esc` in the page box | Jump to page / cancel |
 
 (`Cmd` replaces `Ctrl` on macOS.)
@@ -134,8 +139,9 @@ electron/             Main process
   tts/                Kokoro text-to-speech, run in its own process
 src/                  Renderer
   App.tsx             State orchestration (document, panels, persistence)
-  components/         UI components
-  pdf/                pdf.js helpers: viewer math, lemmatizer, selection context
+  index.css           Tailwind design tokens, page themes and the few rules classes can't express
+  components/         UI components, styled with Tailwind classes (shared ones in ui.ts)
+  pdf/                pdf.js helpers: viewer math, lemmatizer, selection context, links, covers
   audio/              Pronunciation + voice preference
   hooks/              Shared React hooks
   shared/             Types and constants shared by main and renderer (the IPC contract)
@@ -156,6 +162,7 @@ Everything is stored in Electron's per-user data folder (`%APPDATA%/pdf-vocab-re
 | `ai-providers.json` | Provider configuration (no secrets) |
 | `ai-secrets.json` | API keys, encrypted with the OS keychain |
 | `explain-cache.json` | Cached AI explanations, keyed by lemma + sentence |
+| `Local Storage/` | Book covers and small display preferences |
 | `tts-models/` | Kokoro voice model (~80 MB), downloaded on first use. Packaged app only; in dev it lives in `node_modules`. |
 
 ## Performance notes
@@ -181,11 +188,11 @@ npm test
 
 Unit tests cover the reading-state store (including recovery after a failed write), the SQLite repository,
 dictionary and Wikipedia parsing, AI provider handling (fallback, caching, key storage), the exporter,
-selection and sentence extraction, lemmatization and viewer math.
+selection and sentence extraction, PDF links, lemmatization and viewer math.
 
 ## Tech stack
 
-Electron 41 · React 19 · TypeScript 6 · Vite 8 · Vitest 4 · pdf.js (`pdfjs-dist`) · `kokoro-js` ·
+Electron 41 · React 19 · TypeScript 6 · Tailwind CSS 4 · Vite 8 · Vitest 4 · pdf.js (`pdfjs-dist`) · `kokoro-js` ·
 `wink-lemmatizer` · `node:sqlite` · Noto Naskh Arabic (bundled for Arabic export and UI).
 
 ## Next steps
