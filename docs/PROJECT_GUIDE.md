@@ -71,6 +71,19 @@ utility classes (`bg-surface`, `text-accent`, `rounded-xl`), and components use 
 code. Change one line and the whole app changes. Class strings that several components share
 (buttons, inputs, panels, dialogs) are in `src/components/ui.ts`.
 
+### The title bar
+
+There is no separate Windows title bar. The toolbar *is* the title bar (`titleBarStyle: "hidden"` in
+`main.ts`): Windows draws only its three buttons, inside our bar. The CSS values `env(titlebar-area-*)`
+say how much room they need, and `-webkit-app-region` says which parts move the window. In focus mode
+it becomes a slim bar with the chapter name. The logo is `src/assets/brand.svg`: a book with one marked word.
+
+### Small windows
+
+Below 1200 px a side panel takes the place of the contents list, which comes back when the panel closes.
+The page controls keep only paging and zoom when the reading area is narrow; page themes and focus mode
+are also in `Ctrl+K`.
+
 Small things that matter, in the same file:
 
 - `:focus-visible` draws a clear ring for keyboard users, but not for mouse clicks.
@@ -211,24 +224,20 @@ and interfaces for little value.
 
 ### Real problems found while writing this
 
-1. **One failed save blocks all later saves.** In `providerRegistry.ts` and `secretStore.ts`:
+1. **One failed save blocked all later saves (fixed).** `providerRegistry.ts` and `secretStore.ts` had:
 
    ```ts
    this.writeQueue = this.writeQueue.then(async () => { /* write file */ });
    ```
 
-   If one write fails, the queue stays "rejected", and every later `.then` is skipped. I reproduced
-   it with the settings file: the second save failed although the disk was fine again. In the same
-   project, `stateStore.ts` does it correctly:
+   If one write failed, the queue stayed "rejected", and every later `.then` was skipped. Now both do
+   what `stateStore.ts` always did:
 
    ```ts
    const run = this.writeQueue.then(async () => { /* write file */ });
    this.writeQueue = run.catch(() => undefined); // the queue survives
-   return run;                                   // the caller still sees the error
+   await run;                                    // the caller still sees the error
    ```
-
-   Also, a failed cache write is inside the provider `try` block, so it is reported as
-   "All AI providers failed", which points you to the wrong place.
 
 2. **Explanation streaming is half built.** `main.ts` sends `ai:explain-stream` events, but no
    component listens. The popup shows the explanation only when it is complete. Chat does stream
@@ -238,8 +247,9 @@ and interfaces for little value.
    model. Text (chat, explanation, Simplify, Quiz, Draw) *can* fall back from local to cloud. The
    chat panel warns about this; the popup's badge says "Local" and shows "fallback" only afterwards.
 
-4. **AI requests have no time limit of their own.** A server that hangs delays the fallback for
-   minutes, until you cancel.
+4. **AI requests had no time limit of their own (fixed).** `fetchWithLimit.ts` stops a request when
+   the server sends *nothing* for 90 seconds (cloud) or 4 minutes (local, because a model may first
+   have to load). A long answer that keeps coming is never cut.
 
 5. **The reading font is not shipped.** `--font-serif` names *Newsreader*, but it is not bundled, so
    most computers show Georgia.
@@ -344,7 +354,7 @@ that. What was read is kept in `localStorage`, and a changed file is not read ag
 - The voice model download is checked for size before it is accepted.
 - Database queries use `?` parameters, which stops SQL injection.
 - Export draws Arabic with the browser engine and prints it to PDF, so letters join correctly.
-- 20 test files with 109 tests.
+- 21 test files with 114 tests.
 
 ---
 
@@ -465,10 +475,10 @@ changes.
 
 | # | Task | What you learn |
 | --- | --- | --- |
-| 1 | Fix the save queue and write a test where the first write fails | Promises, testing failure |
+| 1 | Read the save queue fix, undo it, and watch its test in `aiProvider.test.ts` fail | Promises, testing failure |
 | 2 | Write one `getActiveProvider()` and use it in all three places | Removing duplication safely |
 | 3 | Redraw a book's cover when its file changes (5.10) | Cache invalidation |
-| 4 | Add a time limit to AI requests so fallback works for a hung server | `AbortSignal.any` and `AbortSignal.timeout` |
+| 4 | Explain why `fetchWithLimit.ts` starts its timer again for each piece of an answer | `AbortSignal.any`, streams |
 | 5 | Move the lookup logic of `SelectionPopup` into a `useWordLookup` hook | Separating logic from UI |
 | 6 | Connect the explanation stream to the popup | Events across processes |
 

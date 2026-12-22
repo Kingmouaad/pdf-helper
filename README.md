@@ -51,7 +51,7 @@ npm run dev      # Vite dev server + Electron with hot reload
 | `npm run try` | `build`, then starts the app on a **copy** of your data, so testing cannot change your real words. |
 | `npm test` | Runs the Vitest suite (`tests/`). |
 
-The installer is unsigned and uses the default Electron icon, so Windows SmartScreen will warn on first run.
+The installer is unsigned and is not known to Microsoft, so Windows SmartScreen will warn on first run.
 Planned work is in [docs/README.md](docs/README.md) (learning features) and [docs/ROADMAP.md](docs/ROADMAP.md) (everything else).
 
 ## Using the app
@@ -179,7 +179,10 @@ Measured on this repository; reproduce with `npm run build` and compare chunk si
 | Canvas re-render debounced (140 ms) and capped at 4096x4096 | Window resize or rapid zoom no longer re-rasterizes every visible page on every tick; high zoom on HiDPI screens can't exhaust GPU memory. |
 | Reading state cached and returned from the save IPC | A page-turn save is one write instead of read + write + second IPC read. |
 | `PdfViewer` memoized | Opening the popup or toggling panels no longer rebuilds one element per page of the book. |
-| Kokoro model warmed when idle | The voice model no longer competes with the first book for CPU and disk at launch. |
+| Kokoro model loaded only when needed | Loads once a book is open (or with the first word popup if automatic sound is off), so the home page does not use its ~300 MB. |
+| Text layer hidden while the size changes, off-screen pages skipped | In a 673-page book, main-thread time blocked by five quick zoom steps **727 -> 290 ms**, by resizing the window **958 -> 126 ms**. |
+| New page size drawn on a second canvas | The old picture stays until the new one is complete, so the page no longer turns grey after a zoom. |
+| Vocabulary panel draws 100 rows at a time | With 2,000 saved words, blocked time on opening **1,518 -> 138 ms**; searching no longer blocks. |
 
 Pages are virtualized: only pages near the viewport hold a canvas and text layer.
 
@@ -200,7 +203,7 @@ Electron 41 · React 19 · TypeScript 6 · Tailwind CSS 4 · Vite 8 · Vitest 4 
 
 ## Next steps
 
-- Add an application icon, code signing and auto-update.
+- Add code signing and auto-update.
 - Add a `LICENSE` file (`package.json` declares ISC).
 - Add continuous integration to run `npm run build` and `npm test` on every push.
 

@@ -153,7 +153,7 @@ Why this fits: the strip adds multi-document work without a second window; the t
 3. Command palette (`Ctrl+K`). **Done.**
 4. Vocabulary review and Anki export. **Done** in a first version: a daily review with a schedule, and a CSV for Anki.
 5. Peek / split view.
-6. Packaging polish: icon, signing, auto-update, CI.
+6. Packaging polish: signing, auto-update, CI.
 
 ## 7. Risks and open questions
 
