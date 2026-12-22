@@ -1,8 +1,9 @@
 # Docs: start here, and the learning plan
 
 This page does two jobs. It tells you what each document is for. Then it gives the plan for making the
-app better at **learning**, in the order we should build it. Nothing in the plan is built yet.
-Written in December 2026.
+app better at **learning**, in the order we should build it. A first version of every step is
+built on the branch `experiment/learning-shortlist`, for testing only: see
+[Try the experiment](#try-the-experiment). Written in December 2026.
 
 Contents
 
@@ -25,6 +26,34 @@ Contents
 | [ROADMAP.md](ROADMAP.md) | Everything that is not about learning: speed, tabs, library page, packaging. |
 | [PROJECT_GUIDE.md](PROJECT_GUIDE.md) | How the code is organised and why. Read it before you change code. |
 | `screenshots/` | Pictures used by the main README. |
+
+---
+
+## Try the experiment
+
+```bash
+git switch experiment/learning-shortlist
+npm run try
+```
+
+`npm run try` works on a **copy** of your words, in `%APPDATA%/pdf-vocab-reader-experiment`. Your real words
+do not change. `npm start` and `npm run dev` still use the real ones. Delete the copy to start again.
+API keys are not copied.
+
+| Feature | Where | Differences from the plan below |
+| --- | --- | --- |
+| Daily review | Home page | None. |
+| Backup and restore | Vocabulary drawer | After a restore the window reloads. The app does not restart. |
+| Better cards | Home page | None. |
+| Hint first | Switch in Ask AI | Only for questions you type and the three ready questions. |
+| Key words | Contents list, under the current chapter | The common-word list is our own (about 1,000 words), not the NGSL. So some easy words appear. |
+| Check this chapter | Contents list, or `Ctrl+K` | You can start it on any page of the chapter, not only the last one. |
+| Search in the book | `Ctrl+F` (`Esc` removes the marks) | From the shortlist in FEATURE_IDEAS.md. |
+| Write your own sentence | Review card, after you see the word | From the same shortlist. Needs an AI provider. |
+| Weekly line | Home page, after your first answer | Also says on how many days you reviewed. |
+
+Test it for two weeks before you decide what to merge. The limits (20 cards, 5 new words, the waiting days)
+are at the top of `src/review.ts`.
 
 ---
 
@@ -432,7 +461,6 @@ This adds to [section 9 of FEATURE_IDEAS.md](FEATURE_IDEAS.md#9-what-to-skip-and
   from students in Oman, Saudi Arabia, Japan and Thailand.
 - **No Arabic speaker's own opinion was found** in our Reddit searches. The best source is you: note for
   one week which words stop you, and whether they are technical or ordinary.
-- **No product was installed**, and nothing in the plan was built. Only the backup statement was tried.
-  Sizes are estimates.
+- **No product was installed.** Sizes are estimates.
 - Limits such as 20 cards, 5 new words, 4 answers and 10 words are our judgement. Phases 1 and 7 give you
   the data to correct them.
