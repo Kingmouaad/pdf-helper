@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { SavedWord, SelectionContext, ZoomMode } from "../shared/types";
 import { extractSelectionFromWindow } from "../pdf/selectionContext";
@@ -73,6 +73,8 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const pageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
   const programmaticScrollUntilRef = useRef<number>(0);
+  /** The page being read and how far down it the window starts, in page heights. */
+  const anchorRef = useRef<{ page: number; offset: number } | null>(null);
   const initialScrollDoneRef = useRef<string | null>(null);
 
   const [visibleSet, setVisibleSet] = useState<Set<number>>(() => new Set([initialPage]));
@@ -118,11 +120,19 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
       if (!container || !pageEl) return;
 
       programmaticScrollUntilRef.current = performance.now() + 350;
+      anchorRef.current = { page: clamped, offset };
       const topOffset = Math.max(0, pageEl.offsetTop + offset * pageEl.offsetHeight - 20);
       container.scrollTo({ top: topOffset, behavior });
     },
     [totalPages]
   );
+
+  // Zooming, or a side panel that narrows the page, changes every page's height: stay on the
+  // same line instead of the same number of pixels from the start of the book.
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    if (anchor) scrollToPageImmediate(anchor.page, "auto", anchor.offset);
+  }, [zoomScale, scrollToPageImmediate]);
 
   const followLink = useCallback(
     async (link: PageLink, fromPage: number) => {
@@ -221,23 +231,26 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
 
     let rafPending = false;
     const handleScroll = () => {
-      if (performance.now() < programmaticScrollUntilRef.current) {
-        return;
-      }
       if (rafPending) return;
       rafPending = true;
 
       requestAnimationFrame(() => {
         rafPending = false;
-        if (performance.now() < programmaticScrollUntilRef.current) {
-          return;
-        }
         const active = findActivePage(
           totalPages,
           rectOf,
           container.scrollTop,
           container.clientHeight
         );
+        const rect = rectOf(active);
+        if (rect) {
+          // 20: the gap scrollToPageImmediate leaves above a page
+          const offset = (container.scrollTop + 20 - rect.top) / rect.height;
+          anchorRef.current = { page: active, offset };
+        }
+        if (performance.now() < programmaticScrollUntilRef.current) {
+          return;
+        }
         if (active !== currentPageRef.current) {
           onPageChangeRef.current(active);
         }
