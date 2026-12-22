@@ -184,6 +184,9 @@ Measured on this repository; reproduce with `npm run build` and compare chunk si
 | New page size drawn on a second canvas | The old picture stays until the new one is complete, so the page no longer turns grey after a zoom. |
 | Vocabulary panel draws 100 rows at a time | With 2,000 saved words, blocked time on opening **1,518 -> 138 ms**; searching no longer blocks. |
 
+pdf.js is used in its `legacy` build: the normal one needs `Math.sumPrecise`, which Electron 41 does not have, and
+without it most fonts inside PDFs fail to load.
+
 Pages are virtualized: only pages near the viewport hold a canvas and text layer.
 
 ## Testing

@@ -57,6 +57,11 @@ function pdfjsAssetsPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), tailwindcss(), pdfjsAssetsPlugin()],
   base: "./",
+  resolve: {
+    // The legacy build brings Math.sumPrecise, which Electron 41 lacks. Without it, many fonts
+    // inside a PDF fail to load. The worker (src/pdf/pdfWorker.ts) must be from the same build.
+    alias: [{ find: /^pdfjs-dist$/, replacement: "pdfjs-dist/legacy/build/pdf.mjs" }],
+  },
   build: {
     outDir: "dist",
     emptyOutDir: true,

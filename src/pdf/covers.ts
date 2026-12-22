@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { loadPdf } from "./pdfWorker";
 
 // ponytail: covers live in localStorage (about 60 KB a book, and at most 20 books are listed).
-const KEY = "cover:";
+const KEY = "cover2:";
+/** Covers drawn before the fonts inside PDFs loaded correctly. */
+const OLD_KEY = "cover:";
 /** Twice the widest cover on screen, so it stays sharp. */
 const COVER_WIDTH = 400;
 
@@ -36,6 +38,7 @@ export function useCovers(filePaths: string[]): Record<string, string> {
     let cancelled = false;
     void (async () => {
       for (const filePath of list ? list.split("\n") : []) {
+        localStorage.removeItem(OLD_KEY + filePath);
         let cover = localStorage.getItem(KEY + filePath);
         if (!cover) {
           try {
