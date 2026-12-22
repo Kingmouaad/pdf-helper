@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import type { DocumentReadingState, SavedWord } from "../shared/types";
 import { blankWord } from "../blankWord";
+import { useCovers } from "../pdf/covers";
 import { Icon } from "./Icon";
 import "../styles/library.css";
 
@@ -155,6 +156,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
     return () => window.removeEventListener("words-changed", load);
   }, []);
 
+  const covers = useCovers(recentDocuments.map((d) => d.filePath));
   const latest = recentDocuments[0];
   const latestPercent = latest ? percentRead(latest) : null;
   const weekStart = new Date(Date.now() - WEEK_MS).toISOString();
@@ -190,14 +192,20 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         <div className="lib-top">
           {latest && (
             <section className="lib-continue" aria-label="Continue reading">
-              <div
-                className="lib-cover lib-cover-large"
-                style={{ background: coverColor(latest.filePath) }}
-                aria-hidden="true"
-              >
-                <span>{bookTitle(latest)}</span>
-                <span className="lib-cover-rule" />
-              </div>
+              {covers[latest.filePath] ? (
+                <div className="lib-cover lib-cover-large lib-cover-image" aria-hidden="true">
+                  <img src={covers[latest.filePath]} alt="" />
+                </div>
+              ) : (
+                <div
+                  className="lib-cover lib-cover-large"
+                  style={{ background: coverColor(latest.filePath) }}
+                  aria-hidden="true"
+                >
+                  <span>{bookTitle(latest)}</span>
+                  <span className="lib-cover-rule" />
+                </div>
+              )}
               <div className="lib-continue-body">
                 <div>
                   <div className="lib-label">Continue reading</div>
@@ -250,12 +258,18 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                     onClick={() => onOpenRecent(doc.filePath)}
                     title={doc.fileName}
                   >
-                    <span
-                      className="lib-cover"
-                      style={{ background: coverColor(doc.filePath) }}
-                    >
-                      <span>{bookTitle(doc)}</span>
-                    </span>
+                    {covers[doc.filePath] ? (
+                      <span className="lib-cover lib-cover-image">
+                        <img src={covers[doc.filePath]} alt={bookTitle(doc)} />
+                      </span>
+                    ) : (
+                      <span
+                        className="lib-cover"
+                        style={{ background: coverColor(doc.filePath) }}
+                      >
+                        <span>{bookTitle(doc)}</span>
+                      </span>
+                    )}
                     <span className="lib-book-meta">
                       {percent !== null ? `${percent}%` : `Page ${doc.lastPage}`}
                       {words && ` · ${count(wordsOf(doc, words).length)}`}

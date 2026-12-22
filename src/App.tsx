@@ -9,7 +9,7 @@ import type {
   SelectionContext,
   ZoomMode,
 } from "./shared/types";
-import { pdfjsLib } from "./pdf/pdfWorker";
+import { loadPdf } from "./pdf/pdfWorker";
 import {
   chapterSpans,
   clampPage,
@@ -178,15 +178,7 @@ export const App: React.FC = () => {
         await persistCurrentState();
 
         const previousPdf = activeDocRef.current?.pdfDoc;
-        const loadingTask = pdfjsLib.getDocument({
-          data: opened.data,
-          cMapUrl: "./pdfjs/cmaps/",
-          cMapPacked: true,
-          standardFontDataUrl: "./pdfjs/standard_fonts/",
-          iccUrl: "./pdfjs/iccs/",
-          wasmUrl: "./pdfjs/wasm/",
-          useSystemFonts: true,
-        });
+        const loadingTask = loadPdf(opened.data);
         const pdfDoc = await loadingTask.promise;
 
         const firstPage = await pdfDoc.getPage(1);
