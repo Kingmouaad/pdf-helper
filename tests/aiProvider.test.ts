@@ -367,6 +367,20 @@ describe("ProviderRegistry", () => {
   });
 });
 
+describe("ProviderRegistry saving", () => {
+  it("still saves after one failed write", async () => {
+    const dir = path.join(await makeTempDir(), "data");
+    const registry = new ProviderRegistry(dir, new MemorySecretStore(), fetch, {
+      seedDefaultLocal: false,
+    });
+    await fs.writeFile(dir, "a file where the folder should be");
+    await expect(registry.setTargetLanguage("fr")).rejects.toThrow();
+    await fs.rm(dir);
+    await registry.setTargetLanguage("de");
+    expect(await fs.readFile(path.join(dir, "ai-providers.json"), "utf8")).toContain('"de"');
+  });
+});
+
 describe("ProviderRegistry.runTool privacy", () => {
   it("never falls back from a local model to a cloud one with a page picture", async () => {
     const dir = await makeTempDir();

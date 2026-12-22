@@ -66,22 +66,25 @@ export class ElectronSafeSecretStore implements SecretStorageBackend {
       throw new Error("OS encryption (safeStorage) is unavailable on this system.");
     }
     const encrypted = safeStorage.encryptString(value).toString("base64");
-    this.queue = this.queue.then(async () => {
-      const map = await this.readMap();
+    await this.update((map) => {
       map[ref] = encrypted;
-      await this.writeMap(map);
     });
-    await this.queue;
   }
 
   async deleteSecret(ref: string): Promise<void> {
-    this.queue = this.queue.then(async () => {
-      const map = await this.readMap();
-      if (ref in map) {
-        delete map[ref];
-        await this.writeMap(map);
-      }
+    await this.update((map) => {
+      delete map[ref];
     });
-    await this.queue;
+  }
+
+  /** One change at a time; a failed one rejects its caller but not the next one. */
+  private async update(change: (map: EncryptedSecretsMap) => void): Promise<void> {
+    const run = this.queue.then(async () => {
+      const map = await this.readMap();
+      change(map);
+      await this.writeMap(map);
+    });
+    this.queue = run.catch(() => undefined);
+    await run;
   }
 }

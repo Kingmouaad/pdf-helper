@@ -15,6 +15,7 @@ import type {
   ProviderSummary,
   SaveProviderInput,
 } from "../../src/shared/types";
+import { fetchWithLimit } from "./fetchWithLimit";
 import { runToolWithProvider, validateToolRequest } from "./aiTools";
 import { fetchLmStudioModels, LMStudioV1Provider } from "./lmStudioV1Provider";
 import {
@@ -191,13 +192,7 @@ export class ProviderRegistry {
   }
 
   private async persistConfig(): Promise<void> {
-    this.writeQueue = this.writeQueue.then(async () => {
-      await fs.mkdir(path.dirname(this.configPath), { recursive: true });
-      const tmp = `${this.configPath}.tmp`;
-      await fs.writeFile(tmp, JSON.stringify(this.state, null, 2), "utf8");
-      await fs.rename(tmp, this.configPath);
-    });
-    await this.writeQueue;
+    await this.write(this.configPath, () => this.state);
   }
 
   private async persistCache(): Promise<void> {
@@ -208,13 +203,19 @@ export class ProviderRegistry {
     }
 
     const obj = Object.fromEntries(this.explainCache.entries());
-    this.writeQueue = this.writeQueue.then(async () => {
-      await fs.mkdir(path.dirname(this.cachePath), { recursive: true });
-      const tmp = `${this.cachePath}.tmp`;
-      await fs.writeFile(tmp, JSON.stringify(obj, null, 2), "utf8");
-      await fs.rename(tmp, this.cachePath);
+    await this.write(this.cachePath, () => obj);
+  }
+
+  /** One write at a time; a failed write rejects its caller but not the next one. */
+  private async write(target: string, value: () => unknown): Promise<void> {
+    const run = this.writeQueue.then(async () => {
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      const tmp = `${target}.tmp`;
+      await fs.writeFile(tmp, JSON.stringify(value(), null, 2), "utf8");
+      await fs.rename(tmp, target);
     });
-    await this.writeQueue;
+    this.writeQueue = run.catch(() => undefined);
+    await run;
   }
 
   async getSnapshot(): Promise<AIStateSnapshot> {
@@ -338,10 +339,12 @@ export class ProviderRegistry {
       ? (await this.secretStore.getSecret(config.apiKeyRef)) ?? undefined
       : undefined;
 
+    // A local model may first have to load, so it gets longer.
+    const limited = fetchWithLimit(config.kind === "local" ? 240_000 : 90_000, this.fetchImpl);
     if (config.type === "lm-studio-v1") {
-      return new LMStudioV1Provider(config, apiKey, this.fetchImpl);
+      return new LMStudioV1Provider(config, apiKey, limited);
     }
-    return new OpenAICompatibleProvider(config, apiKey, this.fetchImpl);
+    return new OpenAICompatibleProvider(config, apiKey, limited);
   }
 
   async testProvider(id: string): Promise<{ ok: boolean; error?: string }> {
@@ -425,7 +428,9 @@ export class ProviderRegistry {
           providerKind: config.kind,
           cachedAt: new Date().toISOString(),
         });
-        await this.persistCache();
+        await this.persistCache().catch((err) => {
+          console.warn("Could not save the explanation for next time:", err);
+        });
 
         return {
           explanation,
