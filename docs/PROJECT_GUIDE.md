@@ -128,7 +128,11 @@ Grouping by purpose is a design decision you can reuse.
 **Ask AI panel** (`AskAIPanel.tsx`, `ai/ToolCard.tsx`): a chat, plus four tools: *Explain figure,
 Simplify, Quiz, Draw*.
 - A tool does not return a wall of text. It returns **data**, and the app draws a card: a quiz has
-  buttons, a diagram has ordered steps. This is the main idea to remember about AI interfaces.
+  buttons, a diagram has boxes and arrows. This is the main idea to remember about AI interfaces.
+- **Quiz** has four mixed options. A wrong choice says why it is wrong, the right one shows a sentence
+  from the page. *Another question* and *Harder* continue on the same page.
+- **Draw** picks one of five shapes: flow, cycle, comparison, tree or list. *Enlarge* shows it bigger,
+  and a click on any part asks the AI to explain it.
 - A privacy line always says where your text goes.
 - Every answer has *From page N*, *Listen*, *Simpler* and *Go deeper*, so the next step is one click.
 
@@ -145,6 +149,10 @@ words in one box. It uses the browser's own `<dialog>` element, which gives focu
 **WelcomeScreen** (`WelcomeScreen.tsx`): an empty screen is wasted space. It shows your books by
 their first page, and offers *continue reading* and a short review: your sentence with the saved word hidden. Trying to remember before
 seeing the answer teaches more than reading it again.
+
+**LibraryChat** (`LibraryChat.tsx`): the round AI button between *Your library* and *Open PDF*. It opens
+a chat about all your books together: how they connect, what to read first, where two books cover the
+same topic (see 4.8).
 
 **VocabularyDrawer** (`VocabularyDrawer.tsx`): search, filter, edit, jump to the page, export,
 delete with Undo.
@@ -259,11 +267,19 @@ A model is asked for JSON, but it may add text, use code fences or forget a fiel
 
 1. **Extracts** JSON objects from the text (`extractJsonCandidates`, which counts braces and
    respects strings).
-2. **Validates** every field: type, length, list size, and that the quiz's correct answer exists.
+2. **Validates** every field: type, length and list size. A quiz must be in English with four
+   different options; every arrow in a diagram must lead to a real box, and every box must be reached.
 3. **Retries once**, telling the model what was wrong.
 4. Only then gives up and tries the next provider.
 
 This is the most reusable lesson in the project: **treat model output like input from a stranger.**
+
+Some jobs are better done by code than by the model:
+
+- **Code mixes the options**, so the right one has no usual place.
+- **Code checks the quote.** If the sentence is not really on the page, it is not shown.
+- **Code adds forgotten closing brackets**, a common mistake of small models.
+- **Code places the boxes and arrows** (`ai/layout.ts`). The model only says what leads to what.
 
 The result is a TypeScript *discriminated union* (`AIToolResult`): the `tool` field says which shape
 it is, and inside each `case` TypeScript only lets you read the fields of that shape.
@@ -303,6 +319,18 @@ because the meaning can be different. The cache holds 500 entries and removes th
 - **Stale answers are dropped.** Each request has an id. If you select another word, the old answer
   is ignored. This prevents a **race condition**, a very common bug in UI code.
 
+### 4.8 One chat about all books
+
+A local model reads only about 8,000 tokens at once, and that includes the talk and its answer. Five
+whole books can never fit. So `pdf/library.ts` keeps for each book its name, author, chapter titles and
+text from the first 10 pages, with legal and praise pages last.
+
+All books share 12,000 characters equally, and a short book gives what it does not need to the others.
+**Every book is always in it**, even with many books, but each one then gets less text.
+
+Limits: the AI knows what a book is about, not what a chapter says. Open the book and use Ask AI for
+that. What was read is kept in `localStorage`, and a changed file is not read again.
+
 ### Other strong points
 
 - Works without AI: dictionary, saving, pronunciation and export.
@@ -310,7 +338,7 @@ because the meaning can be different. The cache holds 500 entries and removes th
 - The voice model download is checked for size before it is accepted.
 - Database queries use `?` parameters, which stops SQL injection.
 - Export draws Arabic with the browser engine and prints it to PDF, so letters join correctly.
-- 16 test files with 69 tests.
+- 20 test files with 109 tests.
 
 ---
 

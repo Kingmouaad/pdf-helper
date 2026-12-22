@@ -18,11 +18,11 @@ except the lookups that are online by nature (see [Privacy & network use](#priva
 | Area | What it does |
 | --- | --- |
 | **Reader** | Smooth continuous scrolling, fit-width or custom zoom (50-300%), table of contents, page jump, clickable links, drag & drop, page themes (white, sepia, night), focus mode and a progress bar split by chapter. |
-| **Library** | Your recent books with their first page as the cover, *Continue reading*, and a short review of your saved words. |
+| **Library** | Your recent books with their first page as the cover, *Continue reading*, a short review of your saved words, and an AI chat that knows the names, chapters and first pages of all your books. |
 | **Memory** | Remembers the last page, zoom mode and zoom level of every book (20 most recent) and reopens your last book on launch. |
 | **Select to learn** | Select a word or phrase to open a popup with the lemma (`propagating` -> `propagate`), IPA, dictionary meanings, the containing sentence, and a Wikipedia-based translation. |
 | **AI in context** | An LLM explains the word *as used in your sentence* (meaning in context, simple explanation, other senses, example, translation), with provider fallback and caching. |
-| **Ask AI** | A chat panel that can use the current page, or a passage you attach, as context. Answers stream live and render Markdown. Four tools: explain a figure, simplify, quiz, draw. |
+| **Ask AI** | A chat panel that can use the current page, or a passage you attach, as context. Answers stream live and render Markdown. Four tools: explain a figure, simplify, quiz (with feedback and a quote from the page) and draw (flows, cycles, comparisons, trees). |
 | **Pronunciation** | Local text-to-speech with [Kokoro](https://github.com/hexgrad/kokoro) (no cloud, no API key) and a choice of voices. |
 | **Vocabulary** | Words are saved to a local SQLite database with their sentence, page and source book. Search, filter by book or date, edit translations, jump back to the exact page. Saved words are underlined when you meet them again, with their translation in the margin. |
 | **Export** | Export your vocabulary to **PDF** (table or flash-card layout, with correct right-to-left Arabic shaping) or **CSV**. |
@@ -141,7 +141,7 @@ src/                  Renderer
   App.tsx             State orchestration (document, panels, persistence)
   index.css           Tailwind design tokens, page themes and the few rules classes can't express
   components/         UI components, styled with Tailwind classes (shared ones in ui.ts)
-  pdf/                pdf.js helpers: viewer math, lemmatizer, selection context, links, covers
+  pdf/                pdf.js helpers: viewer math, lemmatizer, selection context, links, covers, library chat context
   audio/              Pronunciation + voice preference
   hooks/              Shared React hooks
   shared/             Types and constants shared by main and renderer (the IPC contract)
@@ -162,7 +162,7 @@ Everything is stored in Electron's per-user data folder (`%APPDATA%/pdf-vocab-re
 | `ai-providers.json` | Provider configuration (no secrets) |
 | `ai-secrets.json` | API keys, encrypted with the OS keychain |
 | `explain-cache.json` | Cached AI explanations, keyed by lemma + sentence |
-| `Local Storage/` | Book covers and small display preferences |
+| `Local Storage/` | Book covers, the start of each book for the library chat, and small display preferences |
 | `tts-models/` | Kokoro voice model (~80 MB), downloaded on first use. Packaged app only; in dev it lives in `node_modules`. |
 
 ## Performance notes
@@ -188,7 +188,7 @@ npm test
 
 Unit tests cover the reading-state store (including recovery after a failed write), the SQLite repository,
 dictionary and Wikipedia parsing, AI provider handling (fallback, caching, key storage), the exporter,
-selection and sentence extraction, PDF links, lemmatization and viewer math.
+quizzes, diagram layout and the library chat, selection and sentence extraction, PDF links, lemmatization and viewer math.
 
 ## Tech stack
 
