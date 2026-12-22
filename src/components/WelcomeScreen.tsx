@@ -3,7 +3,7 @@ import type { DocumentReadingState, SavedWord } from "../shared/types";
 import { blankWord } from "../blankWord";
 import { useCovers } from "../pdf/covers";
 import { Icon } from "./Icon";
-import "../styles/library.css";
+import { btn, ERROR_BANNER } from "./ui";
 
 interface WelcomeScreenProps {
   recentDocuments: DocumentReadingState[];
@@ -14,6 +14,16 @@ interface WelcomeScreenProps {
 }
 
 const COVERS = ["#27483f", "#6b2e22", "#2b3658", "#4a3359", "#5c4318", "#1d4a56"];
+const COVER =
+  "flex h-[236px] flex-col overflow-hidden text-left font-serif leading-[1.25] wrap-anywhere text-ink";
+const COVER_PLAIN = "justify-between rounded-[4px_10px_10px_4px]";
+const COVER_IMAGE = "items-center justify-end";
+/** Grid covers: room for the remove button above, and a small rise on hover. */
+const COVER_LIFT =
+  "transition-transform duration-150 ease-out group-hover:[transform:translateY(-3px)]";
+const COVER_IMG =
+  "max-h-full max-w-full rounded-[3px_8px_8px_3px] shadow-[0_6px_18px_rgba(0,0,0,0.35)]";
+const LABEL = "text-base font-medium text-muted";
 const REVIEW_LIMIT = 10;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -75,7 +85,7 @@ const TodaysReview: React.FC<{ words: SavedWord[] }> = ({ words }) => {
       const target = e.target as Element;
       if (
         target.closest("input, textarea, select, button, a") ||
-        document.querySelector(".modal-backdrop")
+        document.querySelector("[data-modal]")
       ) {
         return;
       }
@@ -91,33 +101,33 @@ const TodaysReview: React.FC<{ words: SavedWord[] }> = ({ words }) => {
   const { saved, parts } = cards[position];
 
   return (
-    <section className="lib-review" aria-label="Today's review">
-      <div className="lib-review-head">
+    <section className="flex min-w-0 flex-[2_1_320px] flex-col justify-between gap-[18px] rounded-[18px] bg-paper p-7 text-paper-ink" aria-label="Today's review">
+      <div className="flex justify-between text-paper-muted">
         <span>Today's review</span>
         <span>
           {position + 1} of {cards.length}
         </span>
       </div>
       <div aria-live="polite">
-        <p className="lib-sentence" dir="auto">
+        <p className="font-serif text-2xl leading-[1.5] wrap-anywhere" dir="auto">
           “
           {parts.map((part, i) =>
             i % 2 === 0 ? (
               part
             ) : revealed ? (
-              <mark key={i}>{part}</mark>
+              <mark key={i} className="border-b-2 border-paper-mark bg-transparent text-paper-mark">{part}</mark>
             ) : (
-              <span key={i} className="lib-blank" role="img" aria-label="blank" />
+              <span key={i} className="inline-block w-[110px] border-b-2 border-paper-mark" role="img" aria-label="blank" />
             )
           )}
           ”
         </p>
         {revealed && (
-          <div className="lib-answer">
+          <div className="mt-3.5 flex flex-wrap items-baseline justify-between gap-2 font-serif text-[22px]">
             <strong>{saved.word}</strong>
             {saved.translation && (
               <span
-                className="lib-answer-translation"
+                className="ms-auto font-arabic text-2xl font-bold text-paper-mark"
                 dir={saved.translationLang === "ar" ? "rtl" : "auto"}
                 lang={saved.translationLang}
               >
@@ -127,7 +137,7 @@ const TodaysReview: React.FC<{ words: SavedWord[] }> = ({ words }) => {
           </div>
         )}
       </div>
-      <button type="button" className="lib-review-btn" onClick={advance}>
+      <button type="button" className="h-11 cursor-pointer rounded-xl bg-paper-ink px-1.5 py-px font-semibold text-paper focus-visible:outline-paper-mark" onClick={advance}>
         {revealed ? "Next" : "Show word"} · Space
       </button>
     </section>
@@ -162,13 +172,13 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   const weekStart = new Date(Date.now() - WEEK_MS).toISOString();
 
   return (
-    <main className="library">
-      <div className="library-inner">
-        <header className="lib-header">
-          <h1>Your library</h1>
+    <main className="min-w-0 flex-auto overflow-auto bg-app px-6 py-10">
+      <div className="mx-auto flex max-w-[1180px] flex-col gap-9">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <h1 className="font-serif text-[clamp(36px,6vw,64px)] leading-none">Your library</h1>
           <button
             type="button"
-            className="btn btn-primary btn-large"
+            className={btn("primary", "lg")}
             onClick={onOpenDialog}
           >
             Open PDF · Ctrl O
@@ -176,41 +186,43 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         </header>
 
         {errorMessage && (
-          <div className="error-banner" role="alert">
+          <div className={`mb-4 ${ERROR_BANNER}`} role="alert">
             {errorMessage}
           </div>
         )}
 
         {!latest && (
-          <p className="lib-intro">
+          <p className="max-w-[56ch] text-lg leading-[1.6] text-muted">
             Read technical English books and turn every unfamiliar word into
             vocabulary you keep. Select a word to see its meaning, pronunciation
             and translation, then save it, review it here and export it.
           </p>
         )}
 
-        <div className="lib-top">
+        <div className="flex flex-wrap items-stretch gap-5 empty:hidden">
           {latest && (
-            <section className="lib-continue" aria-label="Continue reading">
+            <section className="flex min-w-0 flex-[3_1_480px] flex-wrap gap-7 rounded-[18px] border border-line bg-surface p-7" aria-label="Continue reading">
               {covers[latest.filePath] ? (
-                <div className="lib-cover lib-cover-large lib-cover-image" aria-hidden="true">
-                  <img src={covers[latest.filePath]} alt="" />
+                <div className={`${COVER} ${COVER_IMAGE} w-[170px] shrink-0 text-2xl`} aria-hidden="true">
+                  <img className={COVER_IMG} src={covers[latest.filePath]} alt="" />
                 </div>
               ) : (
                 <div
-                  className="lib-cover lib-cover-large"
+                  className={`${COVER} ${COVER_PLAIN} w-[170px] shrink-0 p-[18px] text-2xl`}
                   style={{ background: coverColor(latest.filePath) }}
                   aria-hidden="true"
                 >
-                  <span>{bookTitle(latest)}</span>
-                  <span className="lib-cover-rule" />
+                  <span className="line-clamp-6">{bookTitle(latest)}</span>
+                  <span className="h-0.5 w-10 shrink-0 bg-ink" />
                 </div>
               )}
-              <div className="lib-continue-body">
+              <div className="flex min-w-0 flex-[1_1_240px] flex-col items-start justify-between gap-4">
                 <div>
-                  <div className="lib-label">Continue reading</div>
-                  <h2>{bookTitle(latest)}</h2>
-                  <div className="lib-continue-meta">
+                  <div className={`mb-2 ${LABEL}`}>Continue reading</div>
+                  <h2 className="mb-2 font-serif text-[30px] leading-[1.2] wrap-anywhere">
+                    {bookTitle(latest)}
+                  </h2>
+                  <div className="text-muted">
                     Page {latest.lastPage}
                     {latest.totalPages ? ` of ${latest.totalPages}` : ""}
                     {words &&
@@ -222,19 +234,22 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                 </div>
                 {latestPercent !== null && (
                   <div
-                    className="lib-progress"
+                    className="h-1 self-stretch overflow-hidden rounded-[2px] bg-line"
                     role="progressbar"
                     aria-label={`${latestPercent}% read`}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={latestPercent}
                   >
-                    <span style={{ width: `${latestPercent}%` }} />
+                    <span
+                      className="block h-full bg-accent"
+                      style={{ width: `${latestPercent}%` }}
+                    />
                   </div>
                 )}
                 <button
                   type="button"
-                  className="lib-resume"
+                  className="h-11 cursor-pointer rounded-xl border border-accent px-[22px] font-semibold text-accent hover:bg-accent-soft"
                   onClick={() => onOpenRecent(latest.filePath)}
                 >
                   Resume at page {latest.lastPage}
@@ -246,38 +261,42 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         </div>
 
         <section aria-label="All books">
-          {latest && <h2 className="lib-label">All books</h2>}
-          <div className="lib-grid">
+          {latest && <h2 className={`mb-3.5 ${LABEL}`}>All books</h2>}
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-[22px]">
             {recentDocuments.map((doc) => {
               const percent = percentRead(doc);
               return (
-                <div key={doc.filePath} className="lib-book">
+                <div key={doc.filePath} className="relative min-w-0">
                   <button
                     type="button"
-                    className="lib-book-open"
+                    className="group flex w-full cursor-pointer flex-col gap-2.5 text-left"
                     onClick={() => onOpenRecent(doc.filePath)}
                     title={doc.fileName}
                   >
                     {covers[doc.filePath] ? (
-                      <span className="lib-cover lib-cover-image">
-                        <img src={covers[doc.filePath]} alt={bookTitle(doc)} />
+                      <span className={`${COVER} ${COVER_IMAGE} ${COVER_LIFT} pt-10 text-[22px]`}>
+                        <img
+                          className={COVER_IMG}
+                          src={covers[doc.filePath]}
+                          alt={bookTitle(doc)}
+                        />
                       </span>
                     ) : (
                       <span
-                        className="lib-cover"
+                        className={`${COVER} ${COVER_PLAIN} ${COVER_LIFT} px-[18px] pt-10 pb-[18px] text-[22px]`}
                         style={{ background: coverColor(doc.filePath) }}
                       >
-                        <span>{bookTitle(doc)}</span>
+                        <span className="line-clamp-6">{bookTitle(doc)}</span>
                       </span>
                     )}
-                    <span className="lib-book-meta">
+                    <span className="text-sm text-muted">
                       {percent !== null ? `${percent}%` : `Page ${doc.lastPage}`}
                       {words && ` · ${count(wordsOf(doc, words).length)}`}
                     </span>
                   </button>
                   <button
                     type="button"
-                    className="lib-book-remove"
+                    className="absolute top-2 right-2 grid size-[26px] cursor-pointer place-items-center rounded-md bg-black/55 text-ink hover:bg-black/60"
                     onClick={() => onRemoveRecent(doc.filePath)}
                     title="Remove from recent list"
                     aria-label={`Remove ${doc.fileName}`}
@@ -287,7 +306,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                 </div>
               );
             })}
-            <button type="button" className="lib-drop" onClick={onOpenDialog}>
+            <button type="button" className="flex h-[236px] cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border border-dashed border-line-strong p-4 text-muted hover:border-accent hover:bg-accent-soft" onClick={onOpenDialog}>
               <Icon name="upload" size={22} />
               Drop a PDF here or click to open
             </button>

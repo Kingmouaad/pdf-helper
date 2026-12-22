@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -54,7 +55,7 @@ function pdfjsAssetsPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), pdfjsAssetsPlugin()],
+  plugins: [react(), tailwindcss(), pdfjsAssetsPlugin()],
   base: "./",
   build: {
     outDir: "dist",

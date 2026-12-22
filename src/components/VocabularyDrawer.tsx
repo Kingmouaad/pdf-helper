@@ -2,7 +2,18 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { SavedWord } from "../shared/types";
 import { playPronunciation } from "../audio/pronunciation";
 import { Icon } from "./Icon";
-import "../styles/library.css";
+import {
+  btn,
+  INPUT,
+  LINK_BTN,
+  MUTED,
+  MUTED_TINY,
+  PANEL,
+  PANEL_ACTIONS,
+  PANEL_HEADER,
+  PANEL_TITLE,
+  POS_BADGE,
+} from "./ui";
 
 const UNDO_MS = 8000;
 
@@ -121,23 +132,23 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
   };
 
   return (
-    <aside className="side-panel side-panel-wide vocab-panel" aria-label="Saved Vocabulary">
-      <div className="side-panel-header">
+    <aside className={`relative w-[420px] ${PANEL}`} data-ui="panel" aria-label="Saved Vocabulary">
+      <div className={PANEL_HEADER}>
         <div>
-          <div className="side-panel-title">Vocabulary ({words.length})</div>
-          <div className="muted-tiny">Stored locally in SQLite</div>
+          <div className={PANEL_TITLE}>Vocabulary ({words.length})</div>
+          <div className={MUTED_TINY}>Stored locally in SQLite</div>
         </div>
-        <div className="side-panel-actions">
+        <div className={PANEL_ACTIONS}>
           <button
             type="button"
-            className="btn btn-primary btn-xs"
+            className={btn("primary", "xs")}
             onClick={() => onOpenExport(Array.from(selectedIds), allBooks)}
           >
             Export PDF / CSV
           </button>
           <button
             type="button"
-            className="btn btn-icon"
+            className={btn("ghost", "icon")}
             onClick={onClose}
             aria-label="Close Vocabulary"
           >
@@ -146,17 +157,17 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
         </div>
       </div>
 
-      <div className="vocab-filters">
+      <div className="flex flex-col gap-2 border-b border-line px-3.5 py-2.5">
         <input
           type="search"
-          className="input-control"
+          className={INPUT}
           placeholder="Search words, translations, sentences…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="vocab-filter-row">
+        <div className="flex items-center gap-2">
           <select
-            className="input-control"
+            className={INPUT}
             value={docFilter}
             onChange={(e) => setDocFilter(e.target.value)}
           >
@@ -170,7 +181,7 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
           {words.length > 0 && (
             <button
               type="button"
-              className="btn btn-ghost btn-xs"
+              className={btn("ghost", "xs")}
               onClick={toggleSelectAll}
             >
               {selectedIds.size === words.length ? "Unselect all" : "Select all"}
@@ -179,13 +190,13 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
         </div>
       </div>
 
-      <div className="vocab-list vocab-list-compact">
+      <div className="flex flex-auto flex-col overflow-y-auto px-3.5 pt-2.5 pb-[72px]">
         {loading && words.length === 0 ? (
-          <div className="muted-text" style={{ padding: "16px" }}>
+          <div className={MUTED} style={{ padding: "16px" }}>
             Loading saved words…
           </div>
         ) : words.length === 0 ? (
-          <div className="muted-text" style={{ padding: "16px" }}>
+          <div className={MUTED} style={{ padding: "16px" }}>
             No saved words yet. Select any word or phrase in a PDF and click
             “Save Word”.
           </div>
@@ -195,8 +206,8 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
             const isExpanded = expandedId === w.id;
             const dir = w.translationLang === "ar" ? "rtl" : "auto";
             return (
-              <div key={w.id} className="vocab-row">
-                <div className="vocab-row-line">
+              <div key={w.id} className="border-b border-line">
+                <div className="flex items-center gap-2 py-1">
                   <input
                     type="checkbox"
                     checked={selectedIds.has(w.id)}
@@ -205,21 +216,21 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
                   />
                   <button
                     type="button"
-                    className="vocab-row-toggle"
+                    className="flex min-w-0 flex-auto cursor-pointer items-center justify-between gap-3 rounded-md px-1 py-1.5 text-left hover:bg-surface-hover"
                     aria-expanded={isExpanded}
                     onClick={() => {
                       setExpandedId(isExpanded ? null : w.id);
                       setEditingId(null);
                     }}
                   >
-                    <span className="vocab-row-word">{w.word}</span>
-                    <span className="vocab-row-translation" dir={dir}>
+                    <span className="min-w-0 truncate font-serif text-lg">{w.word}</span>
+                    <span className="min-w-0 truncate font-arabic text-[15px] text-accent" dir={dir}>
                       {w.translation}
                     </span>
                   </button>
                   <button
                     type="button"
-                    className="btn btn-icon"
+                    className={btn("ghost", "icon")}
                     onClick={() => void playPronunciation(w.selectedText)}
                     title="Listen with local Kokoro voice"
                     aria-label={`Listen to ${w.selectedText}`}
@@ -229,26 +240,26 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
                 </div>
 
                 {isExpanded && (
-                  <div className="vocab-row-details">
+                  <div className="flex flex-col gap-2 pt-0.5 pr-1 pb-3 pl-[30px]">
                     {(w.partOfSpeech || w.ipa) && (
-                      <div className="vocab-badges">
+                      <div className="flex flex-wrap items-center gap-1">
                         {w.partOfSpeech && (
-                          <span className="pos-badge">{w.partOfSpeech}</span>
+                          <span className={POS_BADGE}>{w.partOfSpeech}</span>
                         )}
-                        {w.ipa && <span className="ipa-badge">{w.ipa}</span>}
+                        {w.ipa && <span className="[font-family:'Segoe_UI','DejaVu_Sans',sans-serif] text-xs text-info">{w.ipa}</span>}
                       </div>
                     )}
 
                     {w.selectedText.toLowerCase() !== w.word.toLowerCase() && (
-                      <div className="muted-tiny">
+                      <div className={MUTED_TINY}>
                         Selected: “{w.selectedText}”
                       </div>
                     )}
 
                     {isEditing ? (
-                      <div className="inline-row">
+                      <div className="flex items-center gap-2">
                         <input
-                          className="input-control"
+                          className={INPUT}
                           dir={dir}
                           aria-label={`Translation of ${w.word}`}
                           value={editingTranslation}
@@ -264,7 +275,7 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
                         />
                         <button
                           type="button"
-                          className="btn btn-primary btn-xs"
+                          className={btn("primary", "xs")}
                           onClick={() => void handleSaveTranslation(w.id)}
                         >
                           Save
@@ -274,7 +285,7 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
                       <div>
                         <button
                           type="button"
-                          className="link-btn"
+                          className={LINK_BTN}
                           onClick={() => {
                             setEditingId(w.id);
                             setEditingTranslation(w.translation || "");
@@ -286,28 +297,28 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
                     )}
 
                     {(w.meaningInContext || w.definition) && (
-                      <div className="vocab-meaning">
+                      <div className="text-[12.5px] leading-[1.4]">
                         {w.meaningInContext || w.definition}
                       </div>
                     )}
 
-                    <div className="vocab-sentence">“{w.contextSentence}”</div>
+                    <div className="text-xs leading-[1.4] text-muted">“{w.contextSentence}”</div>
 
-                    <div className="vocab-footer">
-                      <span className="muted-tiny" title={w.documentTitle}>
+                    <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-white/6 pt-1.5">
+                      <span className={MUTED_TINY} title={w.documentTitle}>
                         {w.documentTitle} · p. {w.pageNumber}
                       </span>
-                      <div className="vocab-footer-actions">
+                      <div className="flex shrink-0 flex-wrap items-center gap-1">
                         <button
                           type="button"
-                          className="btn btn-ghost btn-xs"
+                          className={btn("ghost", "xs")}
                           onClick={() => onJumpToWord(w)}
                         >
                           Jump to p. {w.pageNumber}
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-xs btn-danger-text"
+                          className={btn("danger", "xs")}
                           onClick={() => void handleDelete(w)}
                         >
                           Delete
@@ -323,11 +334,11 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
       </div>
 
       {deleted && (
-        <div className="vocab-toast" role="status">
-          <span>Deleted “{deleted.word}”</span>
+        <div className="absolute inset-x-3.5 bottom-3.5 flex items-center justify-between gap-3 rounded-xl border border-line-strong bg-surface-hover px-3 py-2.5 shadow-pop" role="status">
+          <span className="min-w-0 truncate">Deleted “{deleted.word}”</span>
           <button
             type="button"
-            className="btn btn-ghost btn-xs"
+            className={btn("ghost", "xs")}
             onClick={() => void handleUndo()}
             autoFocus
           >

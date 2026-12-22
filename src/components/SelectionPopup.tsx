@@ -18,7 +18,13 @@ import { playPronunciation, stopPronunciation } from "../audio/pronunciation";
 import { useEscapeKey } from "../hooks/useEscapeKey";
 import { Icon } from "./Icon";
 import { VoicePicker } from "./VoicePicker";
-import "../styles/popup.css";
+import { btn, LINK_BTN, PILL, PILL_MUTED, POS_BADGE, providerBadge } from "./ui";
+
+const ICON_BTN =
+  "flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border hover:bg-surface-hover";
+const FOLD = "group open:basis-full";
+const FOLD_SUMMARY =
+  "inline-block cursor-pointer list-none rounded-xl border border-line px-3 py-[7px] text-muted select-none group-open:text-ink after:content-['_▾'] group-open:after:content-['_▴'] hover:bg-surface-hover";
 
 const AUTO_TRANSLATE_KEY = "pdf-vocab-reader:auto-translate";
 const AUTO_SOUND_KEY = "pdf-vocab-reader:auto-sound";
@@ -364,7 +370,7 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const target = e.target as HTMLElement;
       if (target.isContentEditable || target.closest?.("input, textarea, select")) return;
-      if (document.querySelector(".modal-backdrop")) return;
+      if (document.querySelector("[data-modal]")) return;
       const action = {
         s: () => void handleSaveWord(),
         p: handlePronounceClick,
@@ -388,29 +394,30 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
   return (
     <div
       ref={popupRef}
-      className="selection-popup"
+      className="fixed z-80 flex max-h-[75vh] w-[min(380px,calc(100vw-24px))] animate-[pop-in_0.16s_var(--ease-out)] flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface text-sm leading-[1.5] shadow-pop"
+      data-ui="popup"
       style={position}
       role="dialog"
       aria-label="Word lookup"
       onMouseDown={(e) => e.stopPropagation()}
     >
-      <div className="vp-header">
-        <div className="vp-title">
-          <strong className="vp-word">{selection.selectedText}</strong>
-          <span className="vp-muted">
+      <div className="flex items-center gap-1.5 pt-3 pr-3 pl-[18px]">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <strong className="text-[17px] font-semibold wrap-anywhere">{selection.selectedText}</strong>
+          <span className="text-muted">
             {dictEntry?.ipa ? `${dictEntry.ipa} · ` : ""}
             {partOfSpeech}
           </span>
           {selection.kind === "word" &&
             selection.lemma !== selection.normalizedText.toLowerCase() && (
-              <span className="pill pill-muted" title="Lemmatized base form">
+              <span className={PILL_MUTED} title="Lemmatized base form">
                 → {selection.lemma}
               </span>
             )}
         </div>
         <button
           type="button"
-          className={`vp-icon-btn ${isSpeaking ? "is-speaking" : ""}`}
+          className={`${ICON_BTN} ${isSpeaking ? "border-accent text-accent" : "border-line-strong text-ink"}`}
           onClick={handlePronounceClick}
           title="Pronounce with local Kokoro voice (P)"
           aria-label="Pronounce"
@@ -420,7 +427,7 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
         </button>
         <button
           type="button"
-          className="vp-icon-btn"
+          className={`${ICON_BTN} border-line-strong text-ink`}
           onClick={onClose}
           aria-label="Close popup"
           title="Close (Esc)"
@@ -429,18 +436,20 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
         </button>
       </div>
 
-      <div className="vp-body">
-        <div className="vp-translation-row">
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-[18px] py-3 *:shrink-0">
+        <div className="flex min-h-16 items-center gap-3">
           {wikiResult?.imageDataUrl && (
             <img
-              className="vp-picture"
+              className="h-16 w-24 shrink-0 rounded-xl bg-white object-contain"
               src={wikiResult.imageDataUrl}
               alt={wikiResult.wikiTitle ?? selection.selectedText}
             />
           )}
           {translation ? (
             <div
-              className={`vp-translation ${translation.length > 40 ? "is-long" : ""}`}
+              className={`min-w-0 flex-1 font-arabic leading-[1.6] font-bold wrap-anywhere text-accent-hover ${
+                translation.length > 40 ? "text-[19px]" : "text-[28px]"
+              }`}
               dir={dir}
               lang={targetLang}
               title={exp?.translation ? "AI translation" : "Wikimedia translation"}
@@ -448,24 +457,24 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
               {translation}
             </div>
           ) : (
-            <div className="vp-muted vp-translation-empty">
+            <div className="flex-1 text-muted">
               {wikiLoading || aiLoading ? "Translating…" : "No translation available."}
             </div>
           )}
         </div>
 
-        <section className="vp-block" aria-live="polite">
-          <div className="vp-label-row">
-            <span className="vp-muted">In this sentence</span>
+        <section className="flex flex-col gap-1.5" aria-live="polite">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-muted">In this sentence</span>
             {activeProvider ? (
               <span
-                className={`provider-badge ${activeProvider.kind === "local" ? "badge-local" : "badge-cloud"}`}
+                className={providerBadge(activeProvider.kind)}
               >
                 {activeProvider.kind === "local" ? "Local" : "Cloud"}:{" "}
                 {activeProvider.label}
               </span>
             ) : (
-              <button type="button" className="link-btn" onClick={onOpenSettings}>
+              <button type="button" className={LINK_BTN} onClick={onOpenSettings}>
                 Configure AI provider…
               </button>
             )}
@@ -474,10 +483,10 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
           {exp && <div>{exp.meaningInContext}</div>}
 
           {aiResult && (aiResult.fromCache || aiResult.fallbackUsed) && (
-            <div className="vp-label-row">
-              {aiResult.fromCache && <span className="pill pill-muted">cached</span>}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {aiResult.fromCache && <span className={PILL_MUTED}>cached</span>}
               {aiResult.fallbackUsed && (
-                <span className="pill pill-warn">
+                <span className={`${PILL} bg-[rgba(245,158,11,0.2)] text-[#fcd34d]`}>
                   fallback: {aiResult.providerLabel}
                 </span>
               )}
@@ -487,7 +496,7 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
           {!aiResult && !aiLoading && !aiError && (
             <button
               type="button"
-              className="btn btn-ghost vp-btn"
+              className={btn("ghost", "popup")}
               onClick={activeProvider ? handleExplainClick : onOpenSettings}
             >
               {activeProvider
@@ -498,26 +507,26 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
 
           {aiLoading && (
             <>
-              <div className="vp-label-row">
-                <span className="vp-muted">Translating & analyzing context…</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-muted">Translating & analyzing context…</span>
                 <button
                   type="button"
-                  className="btn btn-ghost btn-xs"
+                  className={btn("ghost", "xs")}
                   onClick={handleCancelExplain}
                 >
                   Cancel
                 </button>
               </div>
-              <div className="vp-loading-bar" aria-hidden />
+              <div className="h-[3px] animate-shimmer rounded-full bg-[linear-gradient(90deg,transparent,var(--color-accent),transparent)] bg-size-[200%_100%]" aria-hidden />
             </>
           )}
 
           {aiError && (
-            <div className="vp-error">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-danger px-2.5 py-2">
               <span>{aiError}</span>
               <button
                 type="button"
-                className="btn btn-ghost btn-xs"
+                className={btn("ghost", "xs")}
                 onClick={handleExplainClick}
               >
                 Retry
@@ -526,25 +535,25 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
           )}
         </section>
 
-        <div className="vp-folds">
+        <div className="flex flex-wrap gap-2">
           {exp && (
-            <details>
-              <summary>Explanation</summary>
-              <div className="vp-fold-body">
+            <details className={FOLD}>
+              <summary className={FOLD_SUMMARY}>Explanation</summary>
+              <div className="flex flex-col gap-2 px-0.5 pt-2">
                 <div>
-                  <div className="vp-muted">Simple explanation</div>
+                  <div className="text-muted">Simple explanation</div>
                   {exp.simpleExplanation}
                 </div>
                 {exp.example && (
                   <div>
-                    <div className="vp-muted">Example</div>
+                    <div className="text-muted">Example</div>
                     <em>{exp.example}</em>
                   </div>
                 )}
                 {exp.otherCommonMeanings.length > 0 && (
                   <div>
-                    <div className="vp-muted">Other senses</div>
-                    <ul>
+                    <div className="text-muted">Other senses</div>
+                    <ul className="mt-0.5 list-disc pl-[18px]">
                       {exp.otherCommonMeanings.map((sense) => (
                         <li key={sense}>{sense}</li>
                       ))}
@@ -556,20 +565,20 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
           )}
 
           {selection.kind === "word" && (
-            <details>
-              <summary>Dictionary</summary>
-              <div className="vp-fold-body">
+            <details className={FOLD}>
+              <summary className={FOLD_SUMMARY}>Dictionary</summary>
+              <div className="flex flex-col gap-2 px-0.5 pt-2">
                 {dictLoading ? (
-                  <div className="vp-muted">Looking up "{selection.lemma}"…</div>
+                  <div className="text-muted">Looking up "{selection.lemma}"…</div>
                 ) : dictEntry && dictEntry.meanings.length > 0 ? (
                   dictEntry.meanings.slice(0, 2).map((m, idx) => (
                     <div key={`${m.partOfSpeech}-${idx}`}>
-                      <span className="pos-badge">{m.partOfSpeech}</span>
+                      <span className={POS_BADGE}>{m.partOfSpeech}</span>
                       {m.definitions[0]?.definition}
                     </div>
                   ))
                 ) : dictChecked ? (
-                  <div className="vp-muted">
+                  <div className="text-muted">
                     No dictionary entry found for "{selection.lemma}".
                   </div>
                 ) : null}
@@ -577,15 +586,15 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
             </details>
           )}
 
-          <details>
-            <summary>Wikipedia</summary>
-            <div className="vp-fold-body">
+          <details className={FOLD}>
+            <summary className={FOLD_SUMMARY}>Wikipedia</summary>
+            <div className="flex flex-col gap-2 px-0.5 pt-2">
               {wikiLoading ? (
-                <div className="vp-muted">Translating…</div>
+                <div className="text-muted">Translating…</div>
               ) : wikiResult ? (
                 <>
                   {wikiResult.translation && (
-                    <div className="vp-wiki-translation" dir={dir} lang={targetLang}>
+                    <div className="font-arabic text-lg font-bold" dir={dir} lang={targetLang}>
                       {wikiResult.translation}
                     </div>
                   )}
@@ -606,32 +615,38 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
                   )}
                 </>
               ) : wikiChecked ? (
-                <div className="vp-muted">No Wikimedia translation available.</div>
+                <div className="text-muted">No Wikimedia translation available.</div>
               ) : null}
             </div>
           </details>
 
-          <details>
-            <summary>Sentence</summary>
-            <div className="vp-fold-body">
-              <div className="vp-muted">Page {selection.pageNumber}</div>
-              <div className="vp-quote">“{selection.sentence}”</div>
+          <details className={FOLD}>
+            <summary className={FOLD_SUMMARY}>Sentence</summary>
+            <div className="flex flex-col gap-2 px-0.5 pt-2">
+              <div className="text-muted">Page {selection.pageNumber}</div>
+              <div className="border-l-2 border-accent pl-2.5">“{selection.sentence}”</div>
             </div>
           </details>
 
-          <details>
-            <summary>Settings</summary>
-            <div className="vp-fold-body">
-              <label className="vp-check">
+          <details className={FOLD}>
+            <summary className={FOLD_SUMMARY}>Settings</summary>
+            <div className="flex flex-col gap-2 px-0.5 pt-2">
+              <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
+                  className="accent-accent"
                   checked={autoTranslate}
                   onChange={toggleAutoTranslate}
                 />
                 Auto-translate on selection
               </label>
-              <label className="vp-check">
-                <input type="checkbox" checked={autoSound} onChange={toggleAutoSound} />
+              <label className="flex cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="accent-accent"
+                  checked={autoSound}
+                  onChange={toggleAutoSound}
+                />
                 Auto-play pronunciation
               </label>
               <VoicePicker />
@@ -640,10 +655,10 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
         </div>
       </div>
 
-      <div className="vp-footer">
+      <div className="flex gap-2 border-t border-line px-[18px] pt-3 pb-4">
         <button
           type="button"
-          className={`btn vp-btn vp-save ${savedFlag ? "btn-success" : "btn-primary"}`}
+          className={`flex-1 ${btn(savedFlag ? "success" : "primary", "popup")}`}
           disabled={savedFlag}
           aria-keyshortcuts="S"
           onClick={() => {
@@ -654,7 +669,7 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
         </button>
         <button
           type="button"
-          className="btn btn-ghost vp-btn"
+          className={btn("ghost", "popup")}
           aria-keyshortcuts="A"
           onClick={() => onAskAIAboutSelection(selection)}
         >

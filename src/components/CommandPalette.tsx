@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { SavedWord } from "../shared/types";
 import type { OutlineNode } from "../pdf/viewerUtils";
+import { MUTED, MUTED_TINY } from "./ui";
 
 export interface PaletteCommand {
   label: string;
@@ -98,7 +99,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   return (
     <dialog
       ref={dialogRef}
-      className="palette"
+      className="mx-auto mt-[12vh] mb-auto w-[min(560px,calc(100%-32px))] rounded-2xl border border-line-strong bg-surface text-ink shadow-pop backdrop:bg-[rgba(8,10,14,0.6)]"
       aria-label="Search"
       onClose={onClose}
       onClick={(e) => {
@@ -108,7 +109,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
     >
       <input
         type="text"
-        className="palette-input"
+        className="h-[52px] w-full border-b border-line px-4 focus-visible:-outline-offset-2"
         placeholder="Page number, chapter, saved word or command"
         value={query}
         onChange={(e) => {
@@ -123,22 +124,23 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
         aria-controls="palette-list"
         aria-activedescendant={items.length > 0 ? `palette-item-${index}` : undefined}
       />
-      <ul ref={listRef} id="palette-list" className="palette-list" role="listbox">
+      <ul ref={listRef} id="palette-list" className="max-h-[50vh] overflow-y-auto p-1.5 empty:hidden" role="listbox">
         {items.map((item, i) => (
           <li
             key={i}
             id={`palette-item-${i}`}
             role="option"
+            className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-xl px-3 aria-selected:bg-accent-soft"
             aria-selected={i === index}
             onMouseMove={() => setActive(i)}
             onClick={() => choose(item)}
           >
             <span dir="auto">{item.label}</span>
-            {item.hint && <span className="muted-tiny">{item.hint}</span>}
+            {item.hint && <span className={MUTED_TINY}>{item.hint}</span>}
           </li>
         ))}
       </ul>
-      {items.length === 0 && <div className="palette-empty muted-text">No matches</div>}
+      {items.length === 0 && <div className={`p-4 ${MUTED}`}>No matches</div>}
     </dialog>
   );
 };

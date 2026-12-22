@@ -1,6 +1,20 @@
 import React, { useState } from "react";
 import { useEscapeKey } from "../hooks/useEscapeKey";
 import type { ExportOptions, ExportResult } from "../shared/types";
+import {
+  btn,
+  CHECKBOX,
+  ERROR_BANNER,
+  FIELD_LABEL,
+  FORM_GRID,
+  INPUT,
+  MODAL_BACKDROP,
+  MODAL_BODY,
+  MODAL_CARD,
+  MODAL_HEADER,
+  MODAL_TITLE,
+  MUTED,
+} from "./ui";
 
 interface ExportModalProps {
   currentDocumentTitle: string | null;
@@ -69,19 +83,20 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className={MODAL_BACKDROP} data-modal="" onMouseDown={onClose}>
       <div
-        className="modal-card"
+        className={`max-w-[540px] ${MODAL_CARD}`}
+        data-ui="modal"
         role="dialog"
         aria-modal="true"
         aria-label="Export Vocabulary"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="modal-header">
-          <h2>Export Vocabulary</h2>
+        <div className={MODAL_HEADER}>
+          <h2 className={MODAL_TITLE}>Export Vocabulary</h2>
           <button
             type="button"
-            className="btn btn-icon"
+            className={btn("ghost", "icon")}
             onClick={onClose}
             aria-label="Close"
           >
@@ -89,17 +104,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </button>
         </div>
 
-        <form className="modal-body" onSubmit={(e) => void handleExport(e)}>
-          <p className="muted-text">
+        <form className={MODAL_BODY} onSubmit={(e) => void handleExport(e)}>
+          <p className={`my-[1em] ${MUTED}`}>
             Exports saved words directly with zero AI or network calls. Arabic
             text uses bundled Noto Naskh Arabic RTL shaping.
           </p>
 
-          <div className="form-grid">
+          <div className={FORM_GRID}>
             <div>
-              <label className="field-label">Format</label>
+              <label className={FIELD_LABEL}>Format</label>
               <select
-                className="input-control"
+                className={INPUT}
                 value={format}
                 onChange={(e) =>
                   setFormat(e.target.value === "csv" ? "csv" : "pdf")
@@ -112,9 +127,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
             {format === "pdf" && (
               <div>
-                <label className="field-label">PDF Layout</label>
+                <label className={FIELD_LABEL}>PDF Layout</label>
                 <select
-                  className="input-control"
+                  className={INPUT}
                   value={layout}
                   onChange={(e) =>
                     setLayout(e.target.value === "cards" ? "cards" : "table")
@@ -127,9 +142,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             )}
 
             <div>
-              <label className="field-label">Scope</label>
+              <label className={FIELD_LABEL}>Scope</label>
               <select
-                className="input-control"
+                className={INPUT}
                 value={scope}
                 onChange={(e) =>
                   setScope(e.target.value as ExportOptions["scope"])
@@ -147,9 +162,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             </div>
 
             <div>
-              <label className="field-label">Sort By</label>
+              <label className={FIELD_LABEL}>Sort By</label>
               <select
-                className="input-control"
+                className={INPUT}
                 value={sortBy}
                 onChange={(e) =>
                   setSortBy(e.target.value as ExportOptions["sortBy"])
@@ -164,9 +179,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
 
           {scope === "document" && (
             <div style={{ marginTop: "12px" }}>
-              <label className="field-label">Book</label>
+              <label className={FIELD_LABEL}>Book</label>
               <select
-                className="input-control"
+                className={INPUT}
                 value={documentTitle}
                 onChange={(e) => setDocumentTitle(e.target.value)}
               >
@@ -180,21 +195,21 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           )}
 
           {scope === "dateRange" && (
-            <div className="form-grid" style={{ marginTop: "12px" }}>
+            <div className={FORM_GRID} style={{ marginTop: "12px" }}>
               <div>
-                <label className="field-label">From Date</label>
+                <label className={FIELD_LABEL}>From Date</label>
                 <input
                   type="date"
-                  className="input-control"
+                  className={INPUT}
                   value={fromDate}
                   onChange={(e) => setFromDate(e.target.value)}
                 />
               </div>
               <div>
-                <label className="field-label">To Date</label>
+                <label className={FIELD_LABEL}>To Date</label>
                 <input
                   type="date"
-                  className="input-control"
+                  className={INPUT}
                   value={toDate}
                   onChange={(e) => setToDate(e.target.value)}
                 />
@@ -203,9 +218,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           )}
 
           <div style={{ marginTop: "14px" }}>
-            <div className="field-label">Include Columns</div>
-            <div className="checkbox-grid">
-              <label className="checkbox-inline">
+            <div className={FIELD_LABEL}>Include Columns</div>
+            <div className="grid grid-cols-[1fr_1fr] gap-2">
+              <label className={CHECKBOX}>
                 <input
                   type="checkbox"
                   checked={includeIpa}
@@ -213,7 +228,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 />
                 <span>IPA pronunciation</span>
               </label>
-              <label className="checkbox-inline">
+              <label className={CHECKBOX}>
                 <input
                   type="checkbox"
                   checked={includeDefinition}
@@ -221,7 +236,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 />
                 <span>Definition / Meaning</span>
               </label>
-              <label className="checkbox-inline">
+              <label className={CHECKBOX}>
                 <input
                   type="checkbox"
                   checked={includeSentence}
@@ -229,7 +244,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 />
                 <span>Context sentence</span>
               </label>
-              <label className="checkbox-inline">
+              <label className={CHECKBOX}>
                 <input
                   type="checkbox"
                   checked={includePage}
@@ -241,25 +256,25 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           </div>
 
           {error && (
-            <div className="error-banner" style={{ marginTop: "12px" }}>
+            <div className={`mb-4 ${ERROR_BANNER}`} style={{ marginTop: "12px" }}>
               {error}
             </div>
           )}
 
           {result?.filePath && (
-            <div className="success-banner" style={{ marginTop: "12px" }}>
+            <div className="rounded-lg border border-[rgba(34,197,94,0.4)] bg-[rgba(22,163,74,0.15)] px-3 py-2.5 text-[12.5px] [word-break:break-word] text-[#bbf7d0]" style={{ marginTop: "12px" }}>
               Exported {result.exportedCount} words to{" "}
               <code>{result.filePath}</code>
             </div>
           )}
 
-          <div className="form-actions" style={{ marginTop: "18px" }}>
-            <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <div className="flex justify-end gap-2" style={{ marginTop: "18px" }}>
+            <button type="button" className={btn("ghost")} onClick={onClose}>
               Close
             </button>
             <button
               type="submit"
-              className="btn btn-primary"
+              className={btn("primary")}
               disabled={exporting}
             >
               {exporting ? "Generating…" : `Export ${format.toUpperCase()}…`}

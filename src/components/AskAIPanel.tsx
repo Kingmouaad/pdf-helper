@@ -16,7 +16,16 @@ import { ToolCard } from "./ai/ToolCard";
 import { Icon } from "./Icon";
 import { MarkdownContent } from "./MarkdownContent";
 import { VoicePicker } from "./VoicePicker";
-import "../styles/ai.css";
+import {
+  aiBtn,
+  AI_NOTE,
+  ERROR_BANNER,
+  MUTED,
+  PANEL,
+  PANEL_ACTIONS,
+  PANEL_HEADER,
+  PANEL_TITLE,
+} from "./ui";
 
 interface AskAIPanelProps {
   pdfDoc: PDFDocumentProxy;
@@ -349,14 +358,14 @@ const Panel: React.FC<AskAIPanelProps> = ({
   };
 
   return (
-    <aside className="side-panel side-panel-wide ai-panel" aria-label="Ask AI Panel">
-      <div className="side-panel-header">
-        <div className="side-panel-title">Ask AI</div>
-        <div className="side-panel-actions">
+    <aside className={`w-[440px] max-w-[50vw] ${PANEL}`} data-ui="panel" aria-label="Ask AI Panel">
+      <div className={PANEL_HEADER}>
+        <div className={PANEL_TITLE}>Ask AI</div>
+        <div className={PANEL_ACTIONS}>
           {turns.length > 0 && (
             <button
               type="button"
-              className="ai-btn"
+              className={aiBtn.plain}
               onClick={() => {
                 cancelRequest();
                 stopSpeech();
@@ -366,46 +375,48 @@ const Panel: React.FC<AskAIPanelProps> = ({
               Clear
             </button>
           )}
-          <button type="button" className="ai-btn" onClick={onClose} aria-label="Close Ask AI">
+          <button type="button" className={aiBtn.plain} onClick={onClose} aria-label="Close Ask AI">
             <Icon name="close" />
           </button>
         </div>
       </div>
 
-      <div className="side-panel-banner">
-        <div className="ai-row">
+      <div className="flex flex-col gap-1.5 border-b border-line bg-black/12 px-3.5 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           {privacy ? (
             <>
-              <span className={`ai-privacy ${privacy.local ? "is-local" : ""}`}>
+              <span className={`flex-[1_1_200px] text-muted before:mr-2 before:inline-block before:size-2 before:rounded-full before:content-[''] ${
+                  privacy.local ? "before:bg-[#5bc08a]" : "before:bg-info"
+                }`}>
                 {privacy.text}
               </span>
-              <button type="button" className="ai-btn" onClick={onOpenSettings}>
+              <button type="button" className={aiBtn.plain} onClick={onOpenSettings}>
                 Settings
               </button>
             </>
           ) : (
             <>
-              <span className="ai-muted">No AI provider configured</span>
-              <button type="button" className="ai-btn ai-btn-primary" onClick={onOpenSettings}>
+              <span className={AI_NOTE}>No AI provider configured</span>
+              <button type="button" className={aiBtn.primary} onClick={onOpenSettings}>
                 Add provider
               </button>
             </>
           )}
         </div>
 
-        <div className="ai-row">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             role="switch"
             aria-checked={readAloud}
-            className="ai-btn ai-switch"
+            className={aiBtn.switch}
             onClick={toggleReadAloud}
           >
-            <span className="ai-switch-track" aria-hidden="true" />
+            <span className="relative h-[18px] w-[30px] rounded-full bg-line-strong group-aria-checked/switch:bg-accent after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-ink after:transition-transform after:duration-150 after:ease-out after:content-[''] group-aria-checked/switch:after:[transform:translateX(12px)]" aria-hidden="true" />
             Read answers aloud
           </button>
           {speakingId ? (
-            <button type="button" className="ai-btn ai-btn-accent" onClick={stopSpeech}>
+            <button type="button" className={aiBtn.accent} onClick={stopSpeech}>
               <Icon name="stop" /> Stop voice
             </button>
           ) : (
@@ -413,17 +424,19 @@ const Panel: React.FC<AskAIPanelProps> = ({
           )}
         </div>
         {voiceError && (
-          <div className="ai-muted" role="status">
+          <div className={AI_NOTE} role="status">
             {voiceError}
           </div>
         )}
 
-        <div className="ai-tools">
+        <div className="grid grid-cols-4 gap-1.5">
           {(Object.keys(TOOL_LABELS) as AIToolName[]).map((tool) => (
             <button
               key={tool}
               type="button"
-              className={`ai-btn ai-tool ${lastTool === tool ? "is-active" : ""}`}
+              className={`${aiBtn.tool} ${
+                lastTool === tool ? "border-accent bg-accent-soft" : "border-line-strong"
+              }`}
               disabled={!activeProvider || busy}
               onClick={() => runTool(tool)}
             >
@@ -433,11 +446,11 @@ const Panel: React.FC<AskAIPanelProps> = ({
         </div>
 
         {attachedSelection && (
-          <div className="attached-chip">
+          <div className="flex items-center justify-between gap-2 rounded-md border border-accent/35 bg-accent/15 px-2 py-1 text-xs">
             <span>Selected: “{attachedSelection}”</span>
             <button
               type="button"
-              className="ai-btn"
+              className={aiBtn.plain}
               onClick={onClearAttachedSelection}
               aria-label="Detach selection"
             >
@@ -447,14 +460,14 @@ const Panel: React.FC<AskAIPanelProps> = ({
         )}
       </div>
 
-      <div className="chat-messages">
+      <div className="flex flex-auto flex-col gap-2.5 overflow-y-auto px-3.5 py-3">
         {turns.length === 0 && (
-          <div className="chat-empty">
-            <p className="muted-text">
+          <div className="flex flex-col gap-2.5">
+            <p className={`my-[1em] ${MUTED}`}>
               Ask about the current page (± 1 page), or pick a tool above. Only those pages
               {" "}and pictures you box are given to the AI.
             </p>
-            <div className="quick-prompts">
+            <div className="flex flex-col gap-1.5">
               {[
                 "Summarize the key idea on this page",
                 "Explain the technical terms used here",
@@ -463,7 +476,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
                 <button
                   key={prompt}
                   type="button"
-                  className="ai-btn ai-option"
+                  className={`${aiBtn.option} border-line-strong`}
                   disabled={!activeProvider}
                   onClick={() => void ask({ page: currentPage, question: prompt })}
                 >
@@ -484,11 +497,17 @@ const Panel: React.FC<AskAIPanelProps> = ({
           return (
             <section
               key={t.id}
-              className="ai-turn"
+              className="flex flex-col gap-3"
               ref={index === turns.length - 1 ? lastTurnRef : undefined}
             >
-              <div className="ai-question">
-                {t.image && <img src={t.image} alt="Selected figure" />}
+              <div className="flex max-w-[90%] items-center gap-3 self-end rounded-[14px_14px_4px_14px] bg-surface-hover px-3.5 py-2.5 wrap-anywhere whitespace-pre-wrap">
+                {t.image && (
+                  <img
+                    className="max-h-16 max-w-24 rounded-md bg-white object-contain"
+                    src={t.image}
+                    alt="Selected figure"
+                  />
+                )}
                 <div dir="auto">{t.question}</div>
               </div>
 
@@ -501,23 +520,23 @@ const Panel: React.FC<AskAIPanelProps> = ({
                   onSaveTerm={(term) => saveTerm(t, term)}
                 />
               ) : (
-                <div className="ai-answer">
+                <div className="wrap-anywhere">
                   <MarkdownContent text={t.answer} />
                 </div>
               )}
 
               {t.pending && !t.answer && (
-                <div className="ai-loading" role="status">
+                <div className="animate-pulse text-muted" role="status">
                   Thinking…
                 </div>
               )}
 
               {t.error && (
-                <div className="error-banner ai-error" role="alert">
+                <div className={`flex items-center justify-between gap-2 ${ERROR_BANNER}`} role="alert">
                   <span>{t.error}</span>
                   <button
                     type="button"
-                    className="ai-btn"
+                    className={aiBtn.plain}
                     disabled={busy}
                     onClick={() => void ask(t, turns.slice(0, index))}
                   >
@@ -528,13 +547,13 @@ const Panel: React.FC<AskAIPanelProps> = ({
 
               {!t.pending && speakText && (
                 <>
-                  <div className="ai-actions">
-                    <button type="button" className="ai-btn" onClick={() => onGoToPage(t.page)}>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" className={aiBtn.plain} onClick={() => onGoToPage(t.page)}>
                       From page {t.page}
                     </button>
                     <button
                       type="button"
-                      className="ai-btn"
+                      className={aiBtn.plain}
                       onClick={() =>
                         speakingId === t.id ? stopSpeech() : void speak(t.id, speakText)
                       }
@@ -548,7 +567,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
                     </button>
                     <button
                       type="button"
-                      className="ai-btn"
+                      className={aiBtn.plain}
                       disabled={busy || !activeProvider}
                       onClick={() => followUp("Explain that more simply.")}
                     >
@@ -556,7 +575,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
                     </button>
                     <button
                       type="button"
-                      className="ai-btn"
+                      className={aiBtn.plain}
                       disabled={busy || !activeProvider}
                       onClick={() => followUp("Go deeper: explain that in more detail.")}
                     >
@@ -564,7 +583,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
                     </button>
                   </div>
                   {t.provider && (
-                    <div className="ai-muted">
+                    <div className={AI_NOTE}>
                       Answered by {t.provider.label}
                       {t.provider.kind === "cloud" ? " (cloud: sent to that provider)" : " (local)"}
                       {t.provider.fallbackUsed ? ", used as fallback" : ""}
@@ -578,14 +597,14 @@ const Panel: React.FC<AskAIPanelProps> = ({
       </div>
 
       <form
-        className="chat-input-bar"
+        className="flex items-end gap-2 border-t border-line px-3 py-2.5"
         onSubmit={(e) => {
           e.preventDefault();
           send();
         }}
       >
         <textarea
-          className="chat-textarea"
+          className="flex-auto resize-none rounded-md border border-line bg-app px-[9px] py-[7px] text-sm leading-[normal] text-ink focus:border-accent focus:outline-none"
           rows={2}
           dir="auto"
           value={input}
@@ -606,14 +625,14 @@ const Panel: React.FC<AskAIPanelProps> = ({
         />
         {busy ? (
           // Keyed so Stop never reuses the submit button's DOM node mid-click.
-          <button key="stop" type="button" className="ai-btn" onClick={cancelRequest}>
+          <button key="stop" type="button" className={aiBtn.plain} onClick={cancelRequest}>
             Stop
           </button>
         ) : (
           <button
             key="send"
             type="submit"
-            className="ai-btn ai-btn-primary"
+            className={aiBtn.primary}
             disabled={!activeProvider || !input.trim()}
           >
             Send

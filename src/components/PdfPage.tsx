@@ -24,6 +24,15 @@ const MAX_FIGURE_SIDE = 1280;
 /** A link waits this long, so a double-click can still select the word inside it. */
 const LINK_DELAY_MS = 300;
 
+/** A note's colour fades as the word is learned (--mark-* come from the page theme). */
+const NOTE_INK = {
+  new: "[--ink:var(--mark-strong)]",
+  learning: "[--ink:var(--mark-mid)]",
+  faint: "[--ink:var(--mark-faint)]",
+};
+const CARD_BTN =
+  "cursor-pointer rounded-lg border border-line-strong px-2.5 py-1.5 hover:bg-surface-hover";
+
 interface PlacedNote {
   entry: WordEntry;
   rects: DOMRect[]; // page-relative boxes of the word, for hover in narrow margins
@@ -169,7 +178,7 @@ const HashiyaNotes: React.FC<HashiyaProps> = ({
     const page = pageRef.current;
     if (!page || !notes.some((n) => n.hidden)) return;
     const onMove = (e: MouseEvent) => {
-      if (e.buttons || (e.target as Element).closest(".hashiya-note")) return;
+      if (e.buttons || (e.target as Element).closest('[data-ui="note"]')) return;
       const origin = page.getBoundingClientRect();
       const x = e.clientX - origin.left;
       const y = e.clientY - origin.top;
@@ -208,42 +217,59 @@ const HashiyaNotes: React.FC<HashiyaProps> = ({
             : note;
         const met = entry.seen + 1;
         const cardLeft = Math.max(8, Math.min(left, pageWidth - cardWidth - 8)) - left;
-        const classes = [
-          "hashiya-note",
-          `hashiya-${markLevel(entry.seen)}`,
-          hidden && "hashiya-hidden",
-          isOpen && "is-open",
-          top + height + 200 > pageHeight && "hashiya-up",
-        ];
+        const level = markLevel(entry.seen) ?? "new";
+        const opensUp = top + height + 200 > pageHeight;
         return (
           <div
             key={entry.key}
-            className={classes.filter(Boolean).join(" ")}
+            data-ui="note"
+            className={`group/note absolute select-none focus-within:z-5 hover:z-5 ${NOTE_INK[level]} ${
+              isOpen ? "z-5" : "z-3"
+            } ${hidden ? "pointer-events-none" : ""}`}
             style={{ left, top, width, height, fontSize }}
           >
             <button
               type="button"
-              className="hashiya-text"
+              className={`block size-full cursor-default truncate pr-1.5 text-start font-arabic leading-[1.6] ${
+                level === "new" ? "font-bold" : ""
+              } ${hidden ? "text-transparent" : "border-r border-(--ink)/35 text-(--ink)"}`}
               dir="auto"
               aria-label={`Saved word ${entry.key}: ${entry.translation ?? "no translation"}`}
             >
               {entry.translation}
             </button>
-            <div className="hashiya-card" style={{ left: cardLeft, width: cardWidth }}>
-              <div>
+            <div
+              className={`pointer-events-auto absolute flex flex-wrap gap-2 rounded-xl border border-line-strong bg-surface p-3 text-sm leading-[1.5] text-ink shadow-pop group-focus-within/note:visible ${
+                opensUp ? "bottom-full" : "top-full"
+              } ${isOpen ? "visible" : "invisible"} ${hidden ? "" : "group-hover/note:visible"}`}
+              style={{ left: cardLeft, width: cardWidth }}
+            >
+              <div className="w-full">
                 <strong>{entry.key}</strong>{" "}
-                <span className="hashiya-meta">
+                <span className="text-muted">
                   met {met} {met === 1 ? "time" : "times"}
                 </span>
               </div>
-              {entry.translation && <div dir="auto">{entry.translation}</div>}
-              <div className="hashiya-sentence" dir="auto">
+              {entry.translation && (
+                <div className="w-full" dir="auto">
+                  {entry.translation}
+                </div>
+              )}
+              <div className="line-clamp-4 w-full font-serif" dir="auto">
                 {entry.sentence}
               </div>
-              <button type="button" onClick={() => onSetSeen(entry.key, KNOWN_SEEN)}>
+              <button
+                type="button"
+                className={CARD_BTN}
+                onClick={() => onSetSeen(entry.key, KNOWN_SEEN)}
+              >
                 I know this
               </button>
-              <button type="button" onClick={() => onSetSeen(entry.key, 0)}>
+              <button
+                type="button"
+                className={CARD_BTN}
+                onClick={() => onSetSeen(entry.key, 0)}
+              >
                 Still learning
               </button>
             </div>
@@ -301,7 +327,8 @@ const FigureSelector: React.FC<{
 
   return (
     <div
-      className="figure-select"
+      className="absolute inset-0 z-10 cursor-crosshair touch-none select-none"
+      data-figure-select=""
       role="application"
       aria-label="Drag a box around the figure. Press Escape to cancel."
       onPointerDown={(e) => {
@@ -324,7 +351,7 @@ const FigureSelector: React.FC<{
     >
       {box && (
         <div
-          className="figure-box"
+          className="absolute border-2 border-dashed border-accent bg-accent-soft"
           style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
         />
       )}
@@ -432,7 +459,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
             outputScale *= Math.sqrt(MAX_CANVAS_PIXELS / pixels);
           }
 
-          // Display size comes from CSS (.pdf-canvas is 100% of the page box).
+          // Display size comes from CSS (the canvas is 100% of the page box).
           canvas.width = Math.floor(viewport.width * outputScale);
           canvas.height = Math.floor(viewport.height * outputScale);
 
@@ -523,7 +550,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
 
     // The link areas let the mouse through to the text, so clicks are matched by position.
     const linkUnder = (e: React.MouseEvent) => {
-      if ((e.target as Element).closest(".hashiya-note, .figure-select, .pdf-link")) return undefined;
+      if ((e.target as Element).closest('[data-ui="note"], [data-figure-select], [data-pdf-link]')) return undefined;
       const box = e.currentTarget.getBoundingClientRect();
       return linkAt(links, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
     };
@@ -541,7 +568,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
 
     const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
       const link = e.buttons ? undefined : linkUnder(e);
-      e.currentTarget.classList.toggle("on-link", Boolean(link));
+      e.currentTarget.toggleAttribute("data-on-link", Boolean(link));
       e.currentTarget.title = link?.url ?? "";
     };
 
@@ -566,7 +593,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
       <div
         ref={containerRef}
         data-page-number={pageNumber}
-        className="pdf-page"
+        className="relative shrink-0 overflow-hidden bg-(--paper) shadow-[0_6px_24px_rgba(0,0,0,0.45)] data-on-link:cursor-pointer"
         style={
           {
             width: `${cssWidth}px`,
@@ -583,14 +610,15 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
         onClick={handleClick}
         onMouseMove={handleMouseMove}
       >
-        <canvas ref={canvasRef} className="pdf-canvas" />
+        <canvas ref={canvasRef} className="size-full in-data-[page-theme=night]:[filter:invert(0.88)_hue-rotate(180deg)] in-data-[page-theme=sepia]:mix-blend-multiply" />
         <div ref={textLayerRef} className="textLayer" />
         {links.map((link, i) => (
           // For keyboard users; the mouse is handled by the page above.
           <button
             key={i}
             type="button"
-            className="pdf-link"
+            className="pointer-events-none absolute z-3"
+            data-pdf-link=""
             aria-label={link.url ?? "Go to the linked place in this book"}
             style={{
               left: `${link.left * 100}%`,
@@ -621,7 +649,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
           />
         )}
         {renderStatus !== "done" && (
-          <div className="pdf-page-placeholder">Page {pageNumber}</div>
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#f5f6f8] text-base text-[#7a8290]">Page {pageNumber}</div>
         )}
       </div>
     );

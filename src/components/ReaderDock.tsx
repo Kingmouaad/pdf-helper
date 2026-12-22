@@ -2,9 +2,18 @@ import React, { useEffect, useState } from "react";
 import type { ZoomMode } from "../shared/types";
 import { clampPage, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP } from "../pdf/viewerUtils";
 import { Icon } from "./Icon";
+import { btn, KBD } from "./ui";
 
 export const PAGE_THEMES = ["white", "sepia", "night"] as const;
 export type PageTheme = (typeof PAGE_THEMES)[number];
+
+const SWATCHES: Record<PageTheme, string> = {
+  white: "bg-white",
+  sepia: "bg-[#e9d9b8]",
+  night: "border border-muted bg-[#1c1e23]",
+};
+
+const READOUT = "min-w-11 text-center text-sm text-muted";
 
 interface ReaderDockProps {
   currentPage: number;
@@ -62,7 +71,8 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
 
   return (
     <div
-      className="reader-dock"
+      className="absolute inset-x-0 bottom-5 z-40 mx-auto flex w-max max-w-[calc(100%-16px)] flex-wrap items-center justify-center gap-1 rounded-2xl border border-line-strong bg-surface p-1.5 shadow-pop select-none"
+      data-ui="dock"
       role="toolbar"
       aria-label="Page controls"
       // Keeps the viewer's window-level mouseup from re-opening the selection popup.
@@ -70,7 +80,7 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
     >
       <button
         type="button"
-        className="btn"
+        className={btn("dock", "bar")}
         disabled={currentPage <= 1}
         onClick={() => onGoToPage(currentPage - 1)}
         title="Previous page"
@@ -78,22 +88,22 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
       >
         <Icon name="prev" />
       </button>
-      <div className="page-jump">
+      <div className="flex items-center gap-1.5">
         <input
           type="text"
           inputMode="numeric"
-          className="page-input"
+          className="h-11 w-[52px] rounded-md border border-line bg-app px-1.5 text-center [font-family:revert] text-sm leading-[normal] text-ink focus:border-accent focus:outline-none"
           value={pageInput}
           onChange={(e) => setPageInput(e.target.value)}
           onBlur={commitPageInput}
           onKeyDown={handlePageKeyDown}
           aria-label="Current page"
         />
-        <span className="page-total">/ {totalPages}</span>
+        <span className={READOUT}>/ {totalPages}</span>
       </div>
       <button
         type="button"
-        className="btn"
+        className={btn("dock", "bar")}
         disabled={currentPage >= totalPages}
         onClick={() => onGoToPage(currentPage + 1)}
         title="Next page"
@@ -102,11 +112,11 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
         <Icon name="next" />
       </button>
 
-      <div className="toolbar-divider" />
+      <div className="mx-1 h-5 w-px bg-line" />
 
       <button
         type="button"
-        className="btn"
+        className={btn("dock", "bar")}
         disabled={zoomScale <= MIN_ZOOM}
         onClick={() => onSetCustomZoom(zoomScale - ZOOM_STEP)}
         title="Zoom out (Ctrl+−)"
@@ -114,10 +124,10 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
       >
         <Icon name="minus" />
       </button>
-      <span className="zoom-readout">{Math.round(zoomScale * 100)}%</span>
+      <span className={READOUT}>{Math.round(zoomScale * 100)}%</span>
       <button
         type="button"
-        className="btn"
+        className={btn("dock", "bar")}
         disabled={zoomScale >= MAX_ZOOM}
         onClick={() => onSetCustomZoom(zoomScale + ZOOM_STEP)}
         title="Zoom in (Ctrl+=)"
@@ -127,7 +137,7 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
       </button>
       <button
         type="button"
-        className={`btn ${zoomMode === "fit-width" ? "is-active" : ""}`}
+        className={btn("dock", "bar")}
         onClick={zoomMode === "fit-width" ? () => onSetCustomZoom(1.0) : onSetFitWidth}
         title="Fit page width (Ctrl+0)"
         aria-pressed={zoomMode === "fit-width"}
@@ -136,32 +146,32 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
         Fit
       </button>
 
-      <div className="toolbar-divider" />
+      <div className="mx-1 h-5 w-px bg-line" />
 
       {PAGE_THEMES.map((t) => (
         <button
           key={t}
           type="button"
-          className={`btn ${theme === t ? "is-active" : ""}`}
+          className={btn("dock", "bar")}
           onClick={() => onSetTheme(t)}
           title={`${t} page`}
           aria-label={`${t} page`}
           aria-pressed={theme === t}
         >
-          <span className={`theme-swatch theme-swatch-${t}`} />
+          <span className={`size-5 rounded-full ${SWATCHES[t]}`} />
         </button>
       ))}
 
-      <div className="toolbar-divider" />
+      <div className="mx-1 h-5 w-px bg-line" />
 
       <button
         type="button"
-        className={`btn ${focusMode ? "is-active" : ""}`}
+        className={btn("dock", "bar")}
         onClick={onToggleFocus}
         title={focusMode ? "Leave focus mode (Esc)" : "Focus mode (F)"}
         aria-pressed={focusMode}
       >
-        Focus <kbd>F</kbd>
+        Focus <kbd className={KBD}>F</kbd>
       </button>
     </div>
   );

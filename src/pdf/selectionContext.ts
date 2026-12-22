@@ -231,7 +231,7 @@ export async function extractSelectionFromWindow(
       : range.commonAncestorContainer.parentElement;
 
   const textLayerEl = anchorNode?.closest(".textLayer") as HTMLElement | null;
-  const pageEl = anchorNode?.closest(".pdf-page") as HTMLElement | null;
+  const pageEl = anchorNode?.closest("[data-page-number]") as HTMLElement | null;
   if (!textLayerEl || !pageEl) {
     return null;
   }

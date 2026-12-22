@@ -1,5 +1,9 @@
 import React, { useMemo } from "react";
 
+const HEADINGS = { 1: "text-[22px]", 2: "text-[19px]", 3: "text-lg" };
+const LIST = "flex flex-col gap-1 pl-[18px] text-base leading-[1.7]";
+const CELL = "border-b border-line px-2 py-1.5 text-start align-top";
+
 interface MarkdownContentProps {
   text: string;
   className?: string;
@@ -157,7 +161,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(<em key={key}>{match[3]}</em>);
     } else if (match[4] !== undefined) {
       nodes.push(
-        <code key={key} className="md-inline-code">
+        <code key={key} className="rounded-sm bg-white/8 px-1 py-px font-mono text-[0.92em]">
           {match[4]}
         </code>
       );
@@ -168,7 +172,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
           href={match[6]}
           target="_blank"
           rel="noreferrer"
-          className="md-link"
+          className="text-info underline"
         >
           {match[5]}
         </a>
@@ -194,27 +198,27 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
   }
 
   return (
-    <div className={`md-content ${className ?? ""}`.trim()}>
+    <div className={`flex flex-col gap-3 ${className ?? ""}`.trim()}>
       {blocks.map((block, i) => {
         const key = `b-${i}`;
         switch (block.type) {
           case "heading": {
             const Tag = `h${block.level}` as "h1" | "h2" | "h3";
             return (
-              <Tag key={key} dir="auto" className={`md-h md-h${block.level}`}>
+              <Tag key={key} dir="auto" className={`mt-1 font-serif leading-[1.3] font-[650] text-ink ${HEADINGS[block.level]}`}>
                 {renderInline(block.text, key)}
               </Tag>
             );
           }
           case "paragraph":
             return (
-              <p key={key} dir="auto" className="md-p">
+              <p key={key} dir="auto" className="text-base leading-[1.7] first:font-serif first:text-xl first:leading-[1.45]">
                 {renderInline(block.text, key)}
               </p>
             );
           case "ul":
             return (
-              <ul key={key} dir="auto" className="md-ul">
+              <ul key={key} dir="auto" className={`list-disc ${LIST}`}>
                 {block.items.map((item, j) => (
                   <li key={`${key}-${j}`}>{renderInline(item, `${key}-${j}`)}</li>
                 ))}
@@ -222,7 +226,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
             );
           case "ol":
             return (
-              <ol key={key} dir="auto" className="md-ol">
+              <ol key={key} dir="auto" className={`list-decimal ${LIST}`}>
                 {block.items.map((item, j) => (
                   <li key={`${key}-${j}`}>{renderInline(item, `${key}-${j}`)}</li>
                 ))}
@@ -230,18 +234,23 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
             );
           case "code":
             return (
-              <pre key={key} className="md-code">
+              <pre key={key} className="overflow-x-auto rounded-md border border-line bg-black/35 px-2.5 py-2 text-xs leading-[1.4]">
                 <code>{block.text}</code>
               </pre>
             );
           case "table":
             return (
-              <div key={key} className="md-table-wrap">
-                <table className="md-table">
+              <div key={key} className="overflow-x-auto">
+                <table className="w-full text-sm">
                   <thead>
                     <tr>
                       {block.head.map((cell, j) => (
-                        <th key={j} scope="col" dir="auto">
+                        <th
+                          key={j}
+                          scope="col"
+                          dir="auto"
+                          className={`${CELL} font-semibold text-muted`}
+                        >
                           {renderInline(cell, `${key}-h${j}`)}
                         </th>
                       ))}
@@ -251,7 +260,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
                     {block.rows.map((row, r) => (
                       <tr key={r}>
                         {block.head.map((_, j) => (
-                          <td key={j} dir="auto">
+                          <td key={j} dir="auto" className={CELL}>
                             {renderInline(row[j] ?? "", `${key}-${r}-${j}`)}
                           </td>
                         ))}
@@ -263,7 +272,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
             );
           case "quote":
             return (
-              <blockquote key={key} dir="auto" className="md-quote">
+              <blockquote key={key} dir="auto" className="rounded-[0_6px_6px_0] border-l-2 border-accent bg-white/3 px-2.5 py-1.5 text-muted">
                 {renderInline(block.text, key)}
               </blockquote>
             );

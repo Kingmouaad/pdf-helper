@@ -31,7 +31,6 @@ import { VocabularyDrawer } from "./components/VocabularyDrawer";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { initPreferredVoice, prefetchKokoroModel } from "./audio/kokoroTts";
 import { loadLemmatizer } from "./pdf/lemmatizer";
-import "./styles/reader.css";
 
 interface ActiveDocument {
   docKey: string;
@@ -410,14 +409,14 @@ export const App: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (document.querySelector(".modal-backdrop")) return;
+        if (document.querySelector("[data-modal]")) return;
         setSelection(null);
         setPaletteOpen((v) => !v);
         return;
       }
       if (!activeDocRef.current || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if (
-        document.querySelector("dialog[open], .modal-backdrop") ||
+        document.querySelector("dialog[open], [data-modal]") ||
         (e.target as Element).closest?.("input, textarea, select, [contenteditable]")
       ) {
         return;
@@ -425,7 +424,7 @@ export const App: React.FC = () => {
       if (e.key.toLowerCase() === "f") {
         e.preventDefault();
         toggleFocus();
-      } else if (e.key === "Escape" && !figureSelectActive && !document.querySelector(".selection-popup")) {
+      } else if (e.key === "Escape" && !figureSelectActive && !document.querySelector('[data-ui="popup"]')) {
         setFocusMode(false);
       }
     };
@@ -539,7 +538,8 @@ export const App: React.FC = () => {
 
   return (
     <div
-      className={`app-shell ${focusMode && activeDoc ? "is-focus" : ""}`}
+      className="relative flex size-full flex-col"
+      data-focus={(focusMode && activeDoc) ? true : undefined}
       data-page-theme={pageTheme}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -574,12 +574,12 @@ export const App: React.FC = () => {
       />
 
       {isLoading ? (
-        <div className="loading-state" role="status">
-          <span className="spinner" aria-hidden="true" />
+        <div className="flex flex-auto items-center justify-center text-[15px] text-muted" role="status">
+          <span className="mr-2.5 size-[18px] animate-spin rounded-full border-2 border-line-strong border-t-accent" aria-hidden="true" />
           Loading PDF…
         </div>
       ) : (
-        <div className="reader-workspace">
+        <div className="flex min-h-0 flex-auto overflow-hidden">
           {activeDoc ? (
             <>
               {outlineOpen && activeDoc.outline.length > 0 && (
@@ -590,7 +590,7 @@ export const App: React.FC = () => {
                   onSelectPage={handleGoToPage}
                 />
               )}
-              <div className="viewer-area">
+              <div className="relative flex min-w-0 flex-auto">
                 <PdfViewer
                   docKey={activeDoc.docKey}
                   fileName={activeDoc.fileName}
@@ -641,7 +641,7 @@ export const App: React.FC = () => {
             />
           )}
 
-          <div className="reader-panels">
+          <div className="contents in-data-focus:hidden">
             {rightPanel === "ask-ai" && activeDoc && (
               <AskAIPanel
                 pdfDoc={activeDoc.pdfDoc}
@@ -730,8 +730,8 @@ export const App: React.FC = () => {
       )}
 
       {isDraggingFile && (
-        <div className="drop-overlay">
-          <div className="drop-overlay-box">Drop PDF to open</div>
+        <div className="pointer-events-none absolute inset-0 z-100 flex items-center justify-center bg-[rgba(15,17,21,0.78)]">
+          <div className="rounded-[12px] border-2 border-dashed border-accent bg-surface px-11 py-7 text-[18px] font-semibold">Drop PDF to open</div>
         </div>
       )}
     </div>

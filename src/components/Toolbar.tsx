@@ -2,6 +2,10 @@ import React from "react";
 import type { ProviderSummary } from "../shared/types";
 import type { ChapterSpan } from "../pdf/viewerUtils";
 import { Icon } from "./Icon";
+import { btn, KBD } from "./ui";
+
+// Icon-only buttons on narrow windows (aria-labels keep them accessible).
+const WIDE_ONLY = "[@media(max-width:1180px)]:hidden";
 
 interface ToolbarProps {
   fileName: string | null;
@@ -41,34 +45,34 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onOpenAISettings,
 }) => (
   <>
-    <header className="toolbar">
-      <div className="toolbar-group toolbar-left">
+    <header className="relative flex h-[52px] shrink-0 items-center justify-between gap-3 bg-surface px-3.5 select-none in-data-focus:hidden" data-ui="toolbar">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         {fileName && (
           <button
             type="button"
-            className="btn btn-ghost"
+            className={btn("ghost", "bar")}
             onClick={onCloseBook}
             title="Back to library"
             aria-label="Library"
           >
             <Icon name="library" />
-            <span className="btn-label">Library</span>
+            <span className={WIDE_ONLY}>Library</span>
           </button>
         )}
         <button
           type="button"
-          className={`btn ${fileName ? "btn-ghost" : "btn-primary"}`}
+          className={btn(fileName ? "ghost" : "primary", "bar")}
           onClick={onOpenPdf}
           title="Open a local PDF file (Ctrl+O)"
           aria-label="Open PDF"
         >
           <Icon name="open" />
-          {!fileName && <span className="btn-label">Open PDF</span>}
+          {!fileName && <span className={WIDE_ONLY}>Open PDF</span>}
         </button>
         {hasOutline && (
           <button
             type="button"
-            className={`btn btn-ghost ${outlineOpen ? "is-active" : ""}`}
+            className={btn("ghost", "bar")}
             onClick={onToggleOutline}
             title="Toggle table of contents"
             aria-label="Contents"
@@ -78,41 +82,41 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           </button>
         )}
         {fileName && (
-          <span className="doc-title" title={fileName}>
+          <span className="ml-1 truncate text-sm text-ink" title={fileName}>
             {fileName}
-            {chapter?.title && <span className="doc-chapter"> · {chapter.title}</span>}
+            {chapter?.title && <span className="text-muted"> · {chapter.title}</span>}
           </span>
         )}
       </div>
 
-      <div className="toolbar-group toolbar-right">
+      <div className="flex shrink-0 items-center justify-end gap-2">
         <button
           type="button"
-          className="btn search-trigger"
+          className="inline-flex min-h-11 w-[clamp(80px,24vw,300px)] min-w-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-line bg-app px-[11px] py-1.5 text-sm leading-[normal] font-medium text-muted [transition:translate_0.08s_ease] active:translate-y-px [@media(max-width:1000px)]:w-auto"
           onClick={onOpenPalette}
           aria-label="Search words, pages, chapters (Ctrl+K)"
         >
-          <span className="search-trigger-text">Search words, pages, chapters</span>
-          <kbd>Ctrl K</kbd>
+          <span className="truncate [@media(max-width:1000px)]:hidden">Search words, pages, chapters</span>
+          <kbd className={KBD}>Ctrl K</kbd>
         </button>
 
         {fileName && (
           <button
             type="button"
-            className={`btn btn-ghost ${rightPanel === "ask-ai" ? "is-active" : ""}`}
+            className={btn("ghost", "bar")}
             onClick={() => onToggleRightPanel("ask-ai")}
             title="Ask AI about this book"
             aria-label="Ask AI"
             aria-pressed={rightPanel === "ask-ai"}
           >
             <Icon name="sparkles" />
-            <span className="btn-label">Ask AI</span>
+            <span className={WIDE_ONLY}>Ask AI</span>
           </button>
         )}
 
         <button
           type="button"
-          className="btn btn-ghost"
+          className={btn("ghost", "bar")}
           onClick={onOpenAISettings}
           title="Configure AI providers & target language"
           aria-label="AI settings"
@@ -120,9 +124,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           {activeProvider ? (
             <>
               <span
-                className={`dot-indicator ${activeProvider.kind === "local" ? "dot-local" : "dot-cloud"}`}
+                className={`size-2 rounded-full ${activeProvider.kind === "local" ? "bg-[#34d399]" : "bg-[#60a5fa]"}`}
               />
-              <span className="btn-label">
+              <span className={WIDE_ONLY}>
                 {activeProvider.kind === "local" ? "Local" : "Cloud"} AI
               </span>
             </>
@@ -133,22 +137,22 @@ export const Toolbar: React.FC<ToolbarProps> = ({
 
         <button
           type="button"
-          className={`btn btn-ghost ${rightPanel === "vocab" ? "is-active" : ""}`}
+          className={btn("ghost", "bar")}
           onClick={() => onToggleRightPanel("vocab")}
           title="Saved vocabulary"
           aria-label={`Vocabulary, ${wordCount} saved words`}
           aria-pressed={rightPanel === "vocab"}
         >
           <Icon name="bookmark" />
-          <span className="btn-label">Vocabulary</span>
-          <span className="word-count">{wordCount}</span>
+          <span className={WIDE_ONLY}>Vocabulary</span>
+          <span className="text-accent">{wordCount}</span>
         </button>
       </div>
     </header>
 
     {fileName && totalPages > 0 && (
       <div
-        className="chapter-progress"
+        className="flex shrink-0 gap-0.5 bg-surface px-3.5 in-data-focus:hidden"
         role="progressbar"
         aria-label="Reading progress"
         aria-valuemin={1}
@@ -162,11 +166,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           return (
             <div
               key={span.start}
-              className="chapter-segment"
+              className="h-[3px] basis-0 bg-line"
               style={{ flexGrow: length }}
               title={span.title || undefined}
             >
-              <div style={{ width: `${read * 100}%` }} />
+              <div className="h-full bg-accent" style={{ width: `${read * 100}%` }} />
             </div>
           );
         })}

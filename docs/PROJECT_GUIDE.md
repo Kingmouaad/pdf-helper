@@ -58,7 +58,7 @@ Read these files in this order and you will understand most of the app.
 | Idea | What it means here | Why |
 | --- | --- | --- |
 | **The book comes first** | Dark, quiet frame around a bright page. Panels open only when asked. Focus mode (`F`) hides the rest. | A reader looks at the page for hours. The interface must not compete with it. |
-| **One accent colour** | A warm peach (`--accent`) marks what is active or important. | If everything is colourful, nothing stands out. |
+| **One accent colour** | A warm peach (`--color-accent`) marks what is active or important. | If everything is colourful, nothing stands out. |
 | **Show little, offer more** | The popup shows translation and meaning. Dictionary, Wikipedia and settings are folded. | You should not read a whole page to understand one word. |
 | **Mouse and keyboard** | `Ctrl+K`, `F`, `S`, `P`, `A`, `Space`, `Esc`. | Readers do not want to leave the text to hunt for buttons. |
 | **Forgive mistakes** | Delete shows **Undo** instead of "Are you sure?". | A question on every delete is annoying. Undo is only needed when you were wrong. |
@@ -66,8 +66,10 @@ Read these files in this order and you will understand most of the app.
 ### Design tokens
 
 At the top of `src/index.css`, colours, radius, fonts and animation speed are **variables**
-(`--bg-surface`, `--accent`, `--radius-lg`). Components use the variable, not the colour code.
-Change one line and the whole app changes.
+in a Tailwind `@theme` block (`--color-surface`, `--color-accent`, `--radius-xl`). Each one makes
+utility classes (`bg-surface`, `text-accent`, `rounded-xl`), and components use those, not the colour
+code. Change one line and the whole app changes. Class strings that several components share
+(buttons, inputs, panels, dialogs) are in `src/components/ui.ts`.
 
 Small things that matter, in the same file:
 
@@ -175,7 +177,6 @@ and interfaces for little value.
 | Shared code in the wrong place | Prompt builders and JSON parsing live in `openaiCompatibleProvider.ts`, but other providers and tools import them | The file name no longer tells the truth. |
 | Repeated logic | "Which provider is active?" is written three times; "retry once on bad JSON" three times | You fix one copy and forget the others. |
 | Two ways to say one thing | Vocabulary changes are announced by a `vocabNonce` prop **and** a `words-changed` window event | You must remember both. |
-| Old CSS | `index.css` (about 1700 lines) still has `welcome-*`, `recent-*`, `popup-*` rules that no component uses | Dead code confuses readers. |
 | Uneven input checks | AI tool requests are fully validated in `main`; `vocab:save` and `ai:save-provider` trust their input | The trust boundary is only as strong as its weakest call. |
 | Missing safety nets | No UI component tests, no linter, no CI | Problems are found by the user. |
 

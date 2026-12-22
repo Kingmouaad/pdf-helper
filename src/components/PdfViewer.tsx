@@ -11,7 +11,6 @@ import {
 import { linkTarget, type PageLink } from "../pdf/links";
 import { buildEntries, claimSeen, type SeenLedger, type WordEntry } from "../pdf/hashiya";
 import { PdfPage } from "./PdfPage";
-import "../styles/hashiya.css";
 
 const SEEN_STORAGE_KEY = "hashiya.seen";
 const NO_ENTRIES: WordEntry[] = [];
@@ -362,7 +361,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
             ? e.target.parentElement
             : null;
       if (
-        targetEl?.closest(".selection-popup, .side-panel, .modal-card, .toolbar, .outline-sidebar, .reader-dock, .hashiya-note")
+        targetEl?.closest("[data-ui]") // popup, panels, dialogs, toolbar, outline, dock, margin notes
       ) {
         return;
       }
@@ -375,7 +374,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
   return (
     <div
       ref={scrollContainerRef}
-      className="pdf-scroll-container"
+      className="flex-auto overflow-auto bg-viewer px-6 pt-5 pb-24 outline-none"
       tabIndex={0}
       onDoubleClick={handleSelectionCapture}
       onKeyUp={(e) => {
@@ -384,7 +383,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
         }
       }}
     >
-      <div className="pdf-pages-column">
+      <div className="flex flex-col items-center gap-4">
         {pageNumbers.map((pageNumber) => (
           <PdfPage
             key={`${docKey}-${pageNumber}`}

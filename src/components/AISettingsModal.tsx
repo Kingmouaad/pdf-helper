@@ -9,6 +9,23 @@ import type {
   LocalModelInfo,
   ProviderSummary,
 } from "../shared/types";
+import {
+  btn,
+  CHECKBOX,
+  ERROR_BANNER,
+  FIELD_LABEL,
+  FORM_GRID,
+  INPUT,
+  MODAL_BACKDROP,
+  MODAL_BODY,
+  MODAL_CARD,
+  MODAL_HEADER,
+  MODAL_TITLE,
+  MUTED,
+  PILL,
+  PILL_MUTED,
+  providerBadge,
+} from "./ui";
 
 interface AISettingsModalProps {
   aiState: AIStateSnapshot;
@@ -175,19 +192,20 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
   });
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className={MODAL_BACKDROP} data-modal="" onMouseDown={onClose}>
       <div
-        className="modal-card modal-wide"
+        className={`max-w-[720px] ${MODAL_CARD}`}
+        data-ui="modal"
         role="dialog"
         aria-modal="true"
         aria-label="AI Settings"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="modal-header">
-          <h2>AI Providers & Translation Settings</h2>
+        <div className={MODAL_HEADER}>
+          <h2 className={MODAL_TITLE}>AI Providers & Translation Settings</h2>
           <button
             type="button"
-            className="btn btn-icon"
+            className={btn("ghost", "icon")}
             onClick={onClose}
             aria-label="Close"
           >
@@ -195,16 +213,16 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="modal-body">
+        <div className={MODAL_BODY}>
           {/* Target language */}
-          <section className="settings-section">
-            <label className="field-label" htmlFor="target-lang-select">
+          <section className="flex flex-col gap-2 border-b border-line pb-3.5 last:border-b-0 last:pb-0">
+            <label className={FIELD_LABEL} htmlFor="target-lang-select">
               Translation Target Language
             </label>
-            <div className="inline-row">
+            <div className="flex items-center gap-2">
               <select
                 id="target-lang-select"
-                className="input-control"
+                className={INPUT}
                 value={
                   TARGET_LANGUAGE_OPTIONS.some(
                     (o) => o.code === aiState.settings.targetLanguage
@@ -230,7 +248,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
               </select>
               <input
                 type="text"
-                className="input-control"
+                className={INPUT}
                 style={{ maxWidth: "120px" }}
                 value={aiState.settings.targetLanguage}
                 onChange={(e) => {
@@ -245,9 +263,9 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
           </section>
 
           {/* Configured Providers */}
-          <section className="settings-section">
-            <h3>Configured Providers & Fallback Order</h3>
-            <p className="muted-text">
+          <section className="flex flex-col gap-2 border-b border-line pb-3.5 last:border-b-0 last:pb-0">
+            <h3 className="text-base font-bold">Configured Providers & Fallback Order</h3>
+            <p className={`my-[1em] ${MUTED}`}>
               The active provider runs first; on errors or HTTP 429 rate limits,
               requests automatically fall back down this list. Local models
               default to <code>http://127.0.0.1:1234</code> via{" "}
@@ -256,45 +274,47 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
             </p>
 
             {orderedProviders.length === 0 ? (
-              <div className="empty-box">
+              <div className="rounded-lg border border-dashed border-line bg-app p-3 text-sm text-muted">
                 No AI providers configured yet. Use a preset below to add one, or
                 continue using dictionary-only mode.
               </div>
             ) : (
-              <ul className="provider-list">
+              <ul className="flex flex-col gap-2">
                 {orderedProviders.map((p, index) => {
                   const isActive = aiState.settings.activeProviderId === p.id;
                   const testState = testResults[p.id];
                   return (
                     <li
                       key={p.id}
-                      className={`provider-item ${isActive ? "is-active" : ""}`}
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-app px-3 py-2.5 ${
+                        isActive ? "border-accent" : "border-line"
+                      }`}
                     >
-                      <div className="provider-main">
-                        <div className="provider-title-row">
+                      <div className="min-w-0 flex-[1_1_240px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <strong>{p.label}</strong>
                           <span
-                            className={`provider-badge ${p.kind === "local" ? "badge-local" : "badge-cloud"}`}
+                            className={providerBadge(p.kind)}
                           >
                             {p.kind}
                           </span>
-                          <span className="pill pill-outline">
+                          <span className={`${PILL} border border-line text-muted`}>
                             {p.type === "lm-studio-v1" ? "/api/v1" : "OpenAI /v1"}
                           </span>
                           {isActive && (
-                            <span className="pill pill-accent">Active</span>
+                            <span className={`${PILL} bg-accent/22 text-[#a9c8ff]`}>Active</span>
                           )}
                           {p.hasApiKey && (
-                            <span className="pill pill-muted">Key stored</span>
+                            <span className={PILL_MUTED}>Key stored</span>
                           )}
                         </div>
-                        <div className="provider-meta">
+                        <div className="mt-[3px] flex gap-1.5 overflow-hidden text-xs text-ellipsis text-muted">
                           <span>{p.model}</span>
                           <span>·</span>
                           <span>{p.baseUrl}</span>
                         </div>
                         {testState && !testState.loading && (
-                          <div className={testState.ok ? "test-ok" : "test-err"}>
+                          <div className={`mt-1 text-xs ${testState.ok ? "text-[#6ee7b7]" : "text-[#fca5a5]"}`}>
                             {testState.ok
                               ? "Connection successful ✓"
                               : `Failed: ${testState.error}`}
@@ -302,11 +322,11 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                         )}
                       </div>
 
-                      <div className="provider-actions">
+                      <div className="flex flex-wrap items-center gap-[5px]">
                         {!isActive && (
                           <button
                             type="button"
-                            className="btn btn-primary btn-xs"
+                            className={btn("primary", "xs")}
                             onClick={() => {
                               void window.pdfReaderAPI
                                 .setActiveProvider(p.id)
@@ -318,7 +338,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                         )}
                         <button
                           type="button"
-                          className="btn btn-ghost btn-xs"
+                          className={btn("ghost", "xs")}
                           disabled={testState?.loading}
                           onClick={() => {
                             void handleTest(p.id);
@@ -328,7 +348,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-xs"
+                          className={btn("ghost", "xs")}
                           disabled={index === 0}
                           onClick={() => {
                             void handleMoveFallback(p.id, -1);
@@ -339,7 +359,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-xs"
+                          className={btn("ghost", "xs")}
                           disabled={index === orderedProviders.length - 1}
                           onClick={() => {
                             void handleMoveFallback(p.id, 1);
@@ -350,14 +370,14 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-xs"
+                          className={btn("ghost", "xs")}
                           onClick={() => startEdit(p)}
                         >
                           Edit
                         </button>
                         <button
                           type="button"
-                          className="btn btn-ghost btn-xs btn-danger-text"
+                          className={btn("danger", "xs")}
                           onClick={() => {
                             void handleDelete(p.id);
                           }}
@@ -373,14 +393,14 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
           </section>
 
           {/* Add / Edit Provider Form */}
-          <section className="settings-section">
-            <h3>{editingId ? "Edit Provider" : "Add Provider"}</h3>
-            <div className="preset-bar">
+          <section className="flex flex-col gap-2 border-b border-line pb-3.5 last:border-b-0 last:pb-0">
+            <h3 className="text-base font-bold">{editingId ? "Edit Provider" : "Add Provider"}</h3>
+            <div className="flex flex-wrap gap-1.5">
               {PROVIDER_PRESETS.map((preset) => (
                 <button
                   key={preset.presetId}
                   type="button"
-                  className="btn btn-ghost btn-xs"
+                  className={btn("ghost", "xs")}
                   onClick={() => applyPreset(preset.presetId)}
                   title={preset.note}
                 >
@@ -389,25 +409,22 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
               ))}
             </div>
 
-            <form
-              className="provider-form"
-              onSubmit={(e) => void handleSaveProvider(e)}
-            >
-              {formError && <div className="error-banner">{formError}</div>}
-              <div className="form-grid">
+            <form onSubmit={(e) => void handleSaveProvider(e)}>
+              {formError && <div className={`mb-4 ${ERROR_BANNER}`}>{formError}</div>}
+              <div className={FORM_GRID}>
                 <div>
-                  <label className="field-label">Display Name</label>
+                  <label className={FIELD_LABEL}>Display Name</label>
                   <input
-                    className="input-control"
+                    className={INPUT}
                     value={label}
                     onChange={(e) => setLabel(e.target.value)}
                     placeholder="e.g. Local LM Studio"
                   />
                 </div>
                 <div>
-                  <label className="field-label">API Protocol</label>
+                  <label className={FIELD_LABEL}>API Protocol</label>
                   <select
-                    className="input-control"
+                    className={INPUT}
                     value={providerType}
                     onChange={(e) =>
                       setProviderType(
@@ -426,9 +443,9 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="field-label">Privacy Kind</label>
+                  <label className={FIELD_LABEL}>Privacy Kind</label>
                   <select
-                    className="input-control"
+                    className={INPUT}
                     value={kind}
                     onChange={(e) =>
                       setKind(e.target.value === "cloud" ? "cloud" : "local")
@@ -439,19 +456,19 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="field-label">Endpoint Base URL</label>
+                  <label className={FIELD_LABEL}>Endpoint Base URL</label>
                   <input
-                    className="input-control"
+                    className={INPUT}
                     value={baseUrl}
                     onChange={(e) => setBaseUrl(e.target.value)}
                     placeholder="http://127.0.0.1:1234"
                   />
                 </div>
                 <div>
-                  <label className="field-label">Model Name</label>
-                  <div className="inline-row">
+                  <label className={FIELD_LABEL}>Model Name</label>
+                  <div className="flex items-center gap-2">
                     <input
-                      className="input-control"
+                      className={INPUT}
                       value={model}
                       onChange={(e) => setModel(e.target.value)}
                       placeholder="auto (loaded model) or model key"
@@ -459,7 +476,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                     {providerType === "lm-studio-v1" && (
                       <button
                         type="button"
-                        className="btn btn-ghost btn-xs"
+                        className={btn("ghost", "xs")}
                         style={{ flexShrink: 0, height: "34px" }}
                         disabled={loadingModels}
                         onClick={() => void handleFetchLocalModels()}
@@ -470,7 +487,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                   </div>
                   {localModels.length > 0 && (
                     <select
-                      className="input-control"
+                      className={INPUT}
                       style={{ marginTop: "6px" }}
                       value={model}
                       onChange={(e) => setModel(e.target.value)}
@@ -488,7 +505,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                   )}
                 </div>
                 <div>
-                  <label className="field-label">
+                  <label className={FIELD_LABEL}>
                     API Key{" "}
                     {editingId
                       ? "(leave blank to keep existing)"
@@ -496,7 +513,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                   </label>
                   <input
                     type="password"
-                    className="input-control"
+                    className={INPUT}
                     value={apiKey}
                     onChange={(e) => {
                       setApiKey(e.target.value);
@@ -508,7 +525,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                   />
                   {editingId && (
                     <label
-                      className="checkbox-inline"
+                      className={CHECKBOX}
                       style={{ marginTop: "4px" }}
                     >
                       <input
@@ -522,11 +539,11 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                 </div>
               </div>
 
-              <div className="form-actions">
+              <div className="flex justify-end gap-2">
                 {editingId && (
                   <button
                     type="button"
-                    className="btn btn-ghost"
+                    className={btn("ghost")}
                     onClick={resetForm}
                   >
                     Cancel Edit
@@ -534,7 +551,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                 )}
                 <button
                   type="submit"
-                  className="btn btn-primary"
+                  className={btn("primary")}
                   disabled={saving}
                 >
                   {saving
