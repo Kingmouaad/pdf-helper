@@ -64,12 +64,17 @@ function parseQuiz(input: unknown): QuizResult {
   if (options.length < 2 || !Number.isInteger(correctIndex) || !options[correctIndex]) {
     throw new Error("Invalid quiz.");
   }
+  const feedback = Array.isArray(q.feedback) && q.feedback.length === options.length ? q.feedback : null;
   return {
     tool: "quiz",
     question: requireText(q.question, "question", 2000),
     options: options.map((o) => requireText(o, "option", 400)),
     correctIndex,
     explanation: requireText(q.explanation, "explanation", 2000),
+    // Left out when missing: answers are grouped by this JSON text, so an older question
+    // must be written again exactly as it was.
+    ...(feedback ? { feedback: feedback.map((f) => (typeof f === "string" ? f.trim().slice(0, 2000) : "")) } : {}),
+    ...(typeof q.quote === "string" && q.quote.trim() ? { quote: q.quote.trim().slice(0, 400) } : {}),
   };
 }
 

@@ -211,6 +211,10 @@ export interface AIToolRequest {
   imageDataUrl?: string;
   /** The saved word to use; required for "sentence", where `selection` is the learner's sentence. */
   word?: string;
+  /** For "quiz": questions already asked about this page, so the next one is different. */
+  asked?: string[];
+  /** For "quiz": ask something more demanding than before. */
+  harder?: boolean;
   targetLanguage: string;
 }
 
@@ -219,12 +223,44 @@ export interface AITerm {
   translation: string;
 }
 
+export interface DiagramItem {
+  label: string;
+  note?: string;
+}
+
+export interface FlowNode extends DiagramItem {
+  id: string;
+  ok?: boolean; // only where the flow ends in a success or a failure
+}
+
+export interface FlowEdge {
+  from: string;
+  to: string;
+  label?: string;
+}
+
+export type Diagram =
+  | { shape: "flow"; nodes: FlowNode[]; edges: FlowEdge[] }
+  | { shape: "compare"; columns: string[]; rows: Array<{ label: string; cells: string[] }> }
+  | { shape: "tree"; branches: Array<DiagramItem & { children: DiagramItem[] }> }
+  | { shape: "cycle" | "list"; items: DiagramItem[] };
+
 export type AIToolResult =
   | { tool: "explain-figure"; summary: string; points: string[]; translation: string; terms: AITerm[] }
   | { tool: "simplify"; original: string; plain: string; translation: string }
-  | { tool: "quiz"; question: string; options: string[]; correctIndex: number; explanation: string }
+  | {
+      tool: "quiz";
+      question: string;
+      options: string[];
+      correctIndex: number;
+      explanation: string;
+      /** Why each option is wrong, in the order of `options`; "" for the right one. Older saved questions have none. */
+      feedback?: string[];
+      /** Copied from the page, checked by code. */
+      quote?: string;
+    }
   | { tool: "sentence"; correct: boolean; corrected: string; explanation: string }
-  | { tool: "draw"; title: string; steps: Array<{ label: string; note?: string; ok?: boolean }> };
+  | ({ tool: "draw"; title: string } & Diagram);
 
 export interface AIToolResponse {
   result: AIToolResult;

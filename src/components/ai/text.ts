@@ -1,4 +1,4 @@
-import type { AIToolName, AIToolResult } from "../../shared/types";
+import type { AIToolName, AIToolResult, Diagram, DiagramItem } from "../../shared/types";
 
 /** The tools of the Ask AI panel. "sentence" belongs to the review card. */
 export type PanelTool = Exclude<AIToolName, "sentence">;
@@ -32,6 +32,38 @@ export function stripMarkdown(text: string): string {
     .trim();
 }
 
+const itemText = (item: DiagramItem) => (item.note ? `${item.label}, ${item.note}` : item.label);
+
+/** The same content as the picture, one box or row on each line. */
+function diagramLines(d: Diagram): string[] {
+  switch (d.shape) {
+    case "flow": {
+      const label = (id: string) => d.nodes.find((n) => n.id === id)?.label ?? id;
+      return d.nodes.map((n) => {
+        const next = d.edges
+          .filter((e) => e.from === n.id)
+          .map((e) => (e.label ? `if ${e.label}, go to ${label(e.to)}` : `then ${label(e.to)}`));
+        const end = n.ok === undefined ? [] : [n.ok ? "this is a success" : "this is a failure"];
+        return [itemText(n), ...next, ...end].join("; ");
+      });
+    }
+    case "compare":
+      return d.rows.map(
+        (r) => `${r.label}: ${r.cells.map((c, i) => `${d.columns[i]}, ${c}`).join("; ")}`
+      );
+    case "tree":
+      return d.branches.map((b) =>
+        b.children.length > 0
+          ? `${itemText(b)}. It has: ${b.children.map(itemText).join("; ")}`
+          : itemText(b)
+      );
+    case "cycle":
+      return [...d.items.map(itemText), `Then it starts again with ${d.items[0].label}`];
+    case "list":
+      return d.items.map(itemText);
+  }
+}
+
 /** The English part of a card (never the translation): read aloud and sent as chat history. */
 export function resultToText(result: AIToolResult, picked?: number): string {
   switch (result.tool) {
@@ -44,14 +76,15 @@ export function resultToText(result: AIToolResult, picked?: number): string {
         result.question,
         ...result.options.map((option, i) => `Option ${i + 1}: ${option}`),
         // Never give the answer away before it has been found.
-        picked === result.correctIndex ? `Correct. ${result.explanation}` : "",
+        picked === undefined
+          ? ""
+          : picked === result.correctIndex
+            ? `Correct. ${result.explanation}`
+            : `Option ${picked + 1} is not right. ${result.feedback?.[picked] ?? ""}`,
       ].join("\n");
     case "sentence":
       return result.corrected;
     case "draw":
-      return [
-        result.title,
-        ...result.steps.map((s) => (s.note ? `${s.label}, ${s.note}` : s.label)),
-      ].join("\n");
+      return [result.title, ...diagramLines(result)].join("\n");
   }
 }

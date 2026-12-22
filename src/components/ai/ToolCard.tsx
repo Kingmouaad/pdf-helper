@@ -1,26 +1,20 @@
 import React, { useState } from "react";
 import type { AITerm, AIToolResult } from "../../shared/types";
-import { AI_NOTE, aiBtn } from "../ui";
+import { AI_NOTE, aiBtn, answerTone } from "../ui";
+import { DiagramCard } from "./DiagramCard";
 
 const CARD = "flex flex-col gap-3 wrap-anywhere";
 const HEADLINE = "font-serif text-xl leading-[1.45]";
-/** Every step after the first hangs from the one above by a short line. */
-const STEP =
-  "relative rounded-xl border px-3.5 py-2.5 not-first:mt-5 not-first:before:absolute not-first:before:bottom-full not-first:before:left-5 not-first:before:h-[21px] not-first:before:border-l-2 not-first:before:border-line-strong not-first:before:content-['']";
-
-/** Border and fill of a quiz option or a diagram step. */
-const answerTone = (ok: boolean | undefined) =>
-  ok === undefined
-    ? "border-line-strong"
-    : ok
-      ? "border-[#3e8563] bg-[#14241c]"
-      : "border-[#b4472e] bg-[#2a1a16]";
-
 interface ToolCardProps {
   result: AIToolResult;
   targetLanguage: string;
   picked?: number;
   onPick: (index: number) => void;
+  /** Left out during a chapter check, which has its own next question. */
+  onAskAnother?: (harder: boolean) => void;
+  onExplainPart: (part: string) => void;
+  busy: boolean;
+  pageNumber: number;
   onSaveTerm: (term: AITerm) => Promise<void>;
 }
 
@@ -73,6 +67,10 @@ export const ToolCard: React.FC<ToolCardProps> = ({
   targetLanguage,
   picked,
   onPick,
+  onAskAnother,
+  onExplainPart,
+  busy,
+  pageNumber,
   onSaveTerm,
 }) => {
   switch (result.tool) {
@@ -128,29 +126,30 @@ export const ToolCard: React.FC<ToolCardProps> = ({
               ? ""
               : correct
                 ? `Correct. ${result.explanation}`
-                : "Not quite. Try again."}
+                : ["Not quite.", result.feedback?.[picked], "Try again."].filter(Boolean).join(" ")}
+            {correct && result.quote && (
+              <figure className="mt-3 border-l-2 border-accent ps-3">
+                <blockquote className="font-serif text-lg leading-[1.5]">“{result.quote}”</blockquote>
+                <figcaption className={AI_NOTE}>From the book, near page {pageNumber}</figcaption>
+              </figure>
+            )}
           </div>
+          {onAskAnother && (
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" className={aiBtn.accent} disabled={busy} onClick={() => onAskAnother(false)}>
+                Another question
+              </button>
+              <button type="button" className={aiBtn.accent} disabled={busy} onClick={() => onAskAnother(true)}>
+                Harder
+              </button>
+            </div>
+          )}
         </div>
       );
     }
     case "sentence":
       return null; // shown on the review card
     case "draw":
-      return (
-        <div className={CARD}>
-          <h3 className={HEADLINE}>{result.title}</h3>
-          <ol>
-            {result.steps.map((step, i) => (
-              <li
-                key={i}
-                className={`${STEP} ${answerTone(step.ok)}`}
-              >
-                <div>{step.label}</div>
-                {step.note && <div className={AI_NOTE}>{step.note}</div>}
-              </li>
-            ))}
-          </ol>
-        </div>
-      );
+      return <DiagramCard result={result} busy={busy} onExplainPart={onExplainPart} />;
   }
 };

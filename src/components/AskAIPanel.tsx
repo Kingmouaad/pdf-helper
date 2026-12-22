@@ -61,6 +61,7 @@ interface Question {
   image?: string;
   hint?: boolean; // hint before the answer
   check?: boolean; // part of a chapter check
+  harder?: boolean; // quiz
 }
 
 /** A chapter check: missed questions first, then one new question for each page. */
@@ -239,7 +240,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
     cancelRequest();
     stopSpeech();
     const id = crypto.randomUUID();
-    const { page, question, tool, image, hint, check } = q;
+    const { page, question, tool, image, hint, check, harder } = q;
     setTurns((prev) => [
       ...prev,
       {
@@ -250,6 +251,7 @@ const Panel: React.FC<AskAIPanelProps> = ({
         image,
         hint,
         check,
+        harder,
         answer: "",
         pending: Boolean(activeProvider),
         error: activeProvider ? undefined : "No AI provider is configured.",
@@ -281,6 +283,10 @@ const Panel: React.FC<AskAIPanelProps> = ({
         pageNumber: page,
         selection,
         imageDataUrl: image,
+        harder,
+        asked: turns.flatMap((t) =>
+          t.page === page && t.result?.tool === "quiz" ? [t.result.question] : []
+        ),
         targetLanguage,
       });
       if (activeRequestIdRef.current !== id) return;
@@ -647,6 +653,20 @@ const Panel: React.FC<AskAIPanelProps> = ({
                   targetLanguage={targetLanguage}
                   picked={t.picked}
                   onPick={(picked) => pick(t, picked)}
+                  onAskAnother={
+                    t.check
+                      ? undefined
+                      : (harder) =>
+                          void ask({
+                            page: t.page,
+                            question: harder ? "Ask me a harder question" : "Ask me another question",
+                            tool: "quiz",
+                            harder,
+                          })
+                  }
+                  onExplainPart={(part) => followUp(`Explain this part of the diagram: ${part}`)}
+                  busy={busy || !activeProvider}
+                  pageNumber={t.page}
                   onSaveTerm={(term) => saveTerm(t, term)}
                 />
               ) : (

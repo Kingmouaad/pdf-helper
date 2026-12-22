@@ -42,6 +42,14 @@ export const aiBtn = {
   switch: `${AI_BASE} group/switch min-h-11 min-w-11 justify-center text-ink hover:enabled:bg-surface-hover`,
 };
 
+/** Border and fill of a quiz option or a box in a diagram. */
+export const answerTone = (ok: boolean | undefined) =>
+  ok === undefined
+    ? "border-line-strong"
+    : ok
+      ? "border-[#3e8563] bg-[#14241c]"
+      : "border-[#b4472e] bg-[#2a1a16]";
+
 export const AI_NOTE = "text-xs text-muted";
 
 export const KBD =

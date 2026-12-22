@@ -160,6 +160,13 @@ describe("SqliteWordRepository", () => {
     expect(repo.listMissedQuestions("C:\\b.pdf")).toEqual([]);
     expect(() => repo.saveQuizAnswer({ ...missed, quiz: { ...quiz, correctIndex: 9 } })).toThrow();
 
+    // Newer questions carry feedback and a quote; both come back as they were saved.
+    const newer = { ...quiz, question: "Which?", options: ["a", "b", "c", "d"], feedback: ["x", "", "y", "z"], quote: "As the book says." };
+    repo.saveQuizAnswer({ ...missed, quiz: newer });
+    expect(repo.listMissedQuestions("C:\\b.pdf").map((m) => m.quiz)).toEqual([newer]);
+    repo.saveQuizAnswer({ ...missed, quiz: newer, correct: true });
+    expect(repo.listMissedQuestions("C:\\b.pdf")).toEqual([]);
+
     const raw = new DatabaseSync(path.join(dir, "vocabulary.db"));
     raw.exec("INSERT INTO quiz_answers (document_path, page_number, question, correct, answered_at) VALUES ('x', 1, '{bad', 0, '')");
     raw.close();

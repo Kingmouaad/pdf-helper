@@ -29,8 +29,9 @@ interface LmStudioModelsResponse {
     key?: string;
     display_name?: string;
     params_string?: string | null;
+    size_bytes?: number;
     loaded_instances?: Array<{ id?: string }>;
-    capabilities?: { vision?: boolean };
+    capabilities?: { vision?: boolean; trained_for_tool_use?: boolean };
   }>;
 }
 
@@ -136,7 +137,7 @@ export async function fetchLmStudioModels(
   apiKey?: string,
   fetchImpl: typeof fetch = fetch,
   signal?: AbortSignal
-): Promise<Array<LocalModelInfo & { vision?: boolean }>> {
+): Promise<Array<LocalModelInfo & { vision?: boolean; toolUse?: boolean; sizeBytes?: number }>> {
   const root = normalizeLmStudioRootUrl(baseUrl);
   const headers: Record<string, string> = {};
   if (apiKey) {
@@ -171,6 +172,8 @@ export async function fetchLmStudioModels(
       loaded: Array.isArray(m.loaded_instances) && m.loaded_instances.length > 0,
       paramsString: m.params_string ?? undefined,
       vision: m.capabilities?.vision,
+      toolUse: m.capabilities?.trained_for_tool_use,
+      sizeBytes: m.size_bytes,
     }));
 }
 
@@ -224,14 +227,19 @@ export class LMStudioV1Provider implements AIProvider {
       return loaded.key;
     }
 
-    const first = models[0];
+    // Speech models are listed as "llm" too. Only a chat model is trained to use tools, and the
+    // smallest one is the most likely to fit in memory.
+    const first =
+      models
+        .filter((m) => m.toolUse)
+        .sort((a, b) => (a.sizeBytes ?? Infinity) - (b.sizeBytes ?? Infinity) || 0)[0] ?? models[0];
     if (!first) {
       throw new Error(
         `No LLM models found at ${this.rootUrl}/api/v1/models. Download or load a model in LM Studio.`
       );
     }
 
-    // Load the first available LLM if none is currently loaded
+    // Load it if none is currently loaded
     await this.fetchImpl(`${this.rootUrl}/api/v1/models/load`, {
       method: "POST",
       headers: this.buildHeaders(),
