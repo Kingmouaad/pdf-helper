@@ -166,6 +166,8 @@ export interface ChatRequest {
   selection?: string;
   /** Ask or hint before giving the answer. */
   hintFirst?: boolean;
+  /** pageContext describes all the reader's books, not pages of one. */
+  library?: boolean;
 }
 
 export interface ChatStreamEvent {

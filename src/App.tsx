@@ -676,6 +676,7 @@ export const App: React.FC = () => {
               onRemoveRecent={(filePath) => {
                 void handleRemoveRecent(filePath);
               }}
+              onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
 

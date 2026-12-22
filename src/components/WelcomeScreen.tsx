@@ -8,6 +8,7 @@ import type {
 import { useCovers } from "../pdf/covers";
 import { dayOf, weekStats } from "../review";
 import { Icon } from "./Icon";
+import { LibraryChat } from "./LibraryChat";
 import { TodaysReview } from "./TodaysReview";
 import { btn, ERROR_BANNER } from "./ui";
 
@@ -18,6 +19,7 @@ interface WelcomeScreenProps {
   onOpenDialog: () => void;
   onOpenRecent: (filePath: string) => void;
   onRemoveRecent: (filePath: string) => void;
+  onOpenSettings: () => void;
 }
 
 const COVERS = ["#27483f", "#6b2e22", "#2b3658", "#4a3359", "#5c4318", "#1d4a56"];
@@ -68,6 +70,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   onOpenDialog,
   onOpenRecent,
   onRemoveRecent,
+  onOpenSettings,
 }) => {
   const [words, setWords] = useState<SavedWord[] | null>(null);
   const [reviews, setReviews] = useState<ReviewEvent[] | null>(null);
@@ -106,11 +109,19 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   return (
     <main className="min-w-0 flex-auto overflow-auto bg-app px-6 py-10">
       <div className="mx-auto flex max-w-[1180px] flex-col gap-9">
-        <header className="flex flex-wrap items-end justify-between gap-4">
+        <header className="grid grid-cols-[1fr_auto_1fr] items-center gap-4">
           <h1 className="font-serif text-[clamp(36px,6vw,64px)] leading-none">Your library</h1>
+          {latest && (
+            <LibraryChat
+              documents={recentDocuments}
+              aiState={aiState}
+              onOpenBook={onOpenRecent}
+              onOpenSettings={onOpenSettings}
+            />
+          )}
           <button
             type="button"
-            className={btn("primary", "lg")}
+            className={`col-start-3 justify-self-end ${btn("primary", "lg")}`}
             onClick={onOpenDialog}
           >
             Open PDF · Ctrl O
