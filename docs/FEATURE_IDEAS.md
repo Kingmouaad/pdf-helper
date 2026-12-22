@@ -1,8 +1,12 @@
 # Feature ideas: from a reading tool to a learning companion
 
 This document lists what we could add so the app helps with the **whole journey** of a learner who
-reads technical books in English and thinks in Arabic. Nothing here is built. It is research plus
+reads technical books in English and thinks in Arabic. It is research plus
 judgement, written in December 2026.
+
+> **Update:** a first version of the whole shortlist (section 7) is now in the app. See
+> [What is built](README.md#what-is-built). Sections 1, 3 and 8 describe the app **before** that, and are
+> kept to show why we chose these features.
 
 Contents
 
@@ -168,6 +172,8 @@ These are mistakes we can avoid. The samples are **small**, so read them as warn
 ---
 
 ## 7. The shortlist, in order
+
+All eight have a first version now.
 
 The order comes from: value for the learner, then size, then what depends on what.
 

@@ -2,7 +2,7 @@
 
 Status: **partly built**. Section 1 is done, and so are the parts of sections 4 and 6 marked "Done". The rest is a proposal.
 
-For learning features (review, quizzes, chapter preparation), see [FEATURE_IDEAS.md](FEATURE_IDEAS.md).
+For learning features (review, quizzes, chapter preparation), see [README.md](README.md#what-is-built).
 
 ## 1. Done
 
@@ -12,6 +12,8 @@ For learning features (review, quizzes, chapter preparation), see [FEATURE_IDEAS
 | Reliability | Reading-state writes recover after a failed write; Escape closes dialogs; render errors are now logged instead of swallowed. |
 | Styling | Moved from about 3,000 lines of CSS files to Tailwind 4 classes, with the same look. See the project guide. |
 | Links in a PDF | Links inside a book jump to their place. Web and mail links open in the normal browser. |
+| Search in a book | `Ctrl+F` finds text and marks it on the page. |
+| AI tools | Quizzes with feedback and a checked quote, real diagrams, and a chat about the whole library. |
 | Desktop build | `npm run pack` (unpacked app) and `npm run dist` (Windows NSIS installer) via `electron-builder`. Native ONNX/sharp modules are unpacked from the asar, the Kokoro model is cached in the user-data folder (the asar is read-only), and unused packages are excluded. |
 
 ## 2. Optimization backlog
@@ -149,7 +151,7 @@ Why this fits: the strip adds multi-document work without a second window; the t
 1. Library grid wrap, cover thumbnails and progress. **Done.**
 2. Tab strip with per-tab position restore and a live-document cap.
 3. Command palette (`Ctrl+K`). **Done.**
-4. Vocabulary review and Anki export. **Partly done:** a daily review and a CSV for Anki exist; the review has no schedule yet.
+4. Vocabulary review and Anki export. **Done** in a first version: a daily review with a schedule, and a CSV for Anki.
 5. Peek / split view.
 6. Packaging polish: icon, signing, auto-update, CI.
 

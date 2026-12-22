@@ -24,7 +24,8 @@ except the lookups that are online by nature (see [Privacy & network use](#priva
 | **AI in context** | An LLM explains the word *as used in your sentence* (meaning in context, simple explanation, other senses, example, translation), with provider fallback and caching. |
 | **Ask AI** | A chat panel that can use the current page, or a passage you attach, as context. Answers stream live and render Markdown. Four tools: explain a figure, simplify, quiz (with feedback and a quote from the page) and draw (flows, cycles, comparisons, trees). |
 | **Pronunciation** | Local text-to-speech with [Kokoro](https://github.com/hexgrad/kokoro) (no cloud, no API key) and a choice of voices. |
-| **Vocabulary** | Words are saved to a local SQLite database with their sentence, page and source book. Search, filter by book or date, edit translations, jump back to the exact page. Saved words are underlined when you meet them again, with their translation in the margin. |
+| **Vocabulary** | Words are saved to a local SQLite database with their sentence, page and source book. Search, filter by book or date, back up and restore, edit translations, jump back to the exact page. Saved words are underlined when you meet them again, with their translation in the margin. |
+| **Learn** | A daily review with a schedule, key words before a chapter, a five-question chapter check, *hint first* answers, and writing your own sentence with a word. |
 | **Export** | Export your vocabulary to **PDF** (table or flash-card layout, with correct right-to-left Arabic shaping) or **CSV**. |
 
 Translation targets: Arabic, French, Spanish, German, Turkish, Chinese, Japanese.
@@ -47,6 +48,7 @@ npm run dev      # Vite dev server + Electron with hot reload
 | `npm start` | `build` and then launches the production build in Electron. |
 | `npm run pack` | `build`, then packages an unpacked Windows app into `release/win-unpacked/` (run `PDF Vocabulary Reader.exe`). Quick way to test the real desktop build. |
 | `npm run dist` | `build`, then creates the Windows installer (NSIS) in `release/`. |
+| `npm run try` | `build`, then starts the app on a **copy** of your data, so testing cannot change your real words. |
 | `npm test` | Runs the Vitest suite (`tests/`). |
 
 The installer is unsigned and uses the default Electron icon, so Windows SmartScreen will warn on first run.
@@ -67,6 +69,7 @@ Planned work is in [docs/README.md](docs/README.md) (learning features) and [doc
 | `Ctrl` + `=` / `Ctrl` + `-` | Zoom in / out |
 | `Ctrl` + `0` | Fit page width |
 | `Ctrl` + `K` | Search commands, chapters, pages and saved words |
+| `Ctrl` + `F` | Search the text of the book |
 | `F` | Focus mode |
 | `S` / `P` / `A` in the word popup | Save / pronounce / ask AI |
 | `Space` on the home screen | Next step of the review |
@@ -99,7 +102,7 @@ written to the JSON config.
 | Reading, saving, exporting, pronunciation | No | The Kokoro voice model (~80 MB) is downloaded once on first use, then cached. |
 | Dictionary | Yes | `api.dictionaryapi.dev` receives the looked-up word. |
 | Wikipedia translation | Yes | Wikipedia / `translate.wmcloud.org` receive the selected text. |
-| AI explain / chat | Local or cloud | With a **cloud** provider, the selection and page snippets are sent to that provider. Use a local provider to keep text on your machine. |
+| AI explain / chat | Local or cloud | With a **cloud** provider, the selection and page snippets are sent to that provider. The library chat sends book names, chapter titles and the start of each book. Use a local provider to keep text on your machine. |
 
 Your PDFs are read locally and never uploaded by the app.
 

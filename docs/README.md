@@ -1,9 +1,9 @@
 # Docs: start here, and the learning plan
 
 This page does two jobs. It tells you what each document is for. Then it gives the plan for making the
-app better at **learning**, in the order we should build it. A first version of every step is
-built on the branch `experiment/learning-shortlist`, for testing only: see
-[Try the experiment](#try-the-experiment). Written in December 2026.
+app better at **learning**, in the order we should build it. **A first version of
+every step is now in the app** (branch `main`): see [What is built](#what-is-built). The plan below was
+written before that, so its "Problem" parts describe the older app. Written in December 2026.
 
 Contents
 
@@ -29,10 +29,11 @@ Contents
 
 ---
 
-## Try the experiment
+## What is built
+
+To try it without touching your real words:
 
 ```bash
-git switch experiment/learning-shortlist
 npm run try
 ```
 
@@ -51,9 +52,12 @@ API keys are not copied.
 | Search in the book | `Ctrl+F` (`Esc` removes the marks) | From the shortlist in FEATURE_IDEAS.md. |
 | Write your own sentence | Review card, after you see the word | From the same shortlist. Needs an AI provider. |
 | Weekly line | Home page, after your first answer | Also says on how many days you reviewed. |
+| Better quizzes | *Quiz me* in Ask AI, and the chapter check | Not in the plan. Four options, feedback for a wrong choice, a checked quote from the page, *Another question* and *Harder*. |
+| Real diagrams | *Draw it* in Ask AI | Not in the plan. Flow, cycle, comparison, tree or list; click a part to have it explained. |
+| Ask about your library | The round AI button on the home page | Not in the plan. Knows the names, chapter titles and first pages of all your books. |
 
-Test it for two weeks before you decide what to merge. The limits (20 cards, 5 new words, the waiting days)
-are at the top of `src/review.ts`.
+Use it for two weeks before you change the limits (20 cards, 5 new words, the waiting days). They are at
+the top of `src/review.ts`.
 
 ---
 

@@ -143,7 +143,7 @@ up again brings it back to "new". This is the feature that makes the app *yours*
 another PDF reader.
 
 **CommandPalette** (`CommandPalette.tsx`): `Ctrl+K` searches commands, chapters, pages and saved
-words in one box. It uses the browser's own `<dialog>` element, which gives focus handling and
+words in one box, and `Ctrl+F` searches the text of the book. It uses the browser's own `<dialog>` element, which gives focus handling and
 `Esc` for free. **Use the platform before you write your own.**
 
 **WelcomeScreen** (`WelcomeScreen.tsx`): an empty screen is wasted space. It shows your books by
@@ -153,6 +153,12 @@ seeing the answer teaches more than reading it again.
 **LibraryChat** (`LibraryChat.tsx`): the round AI button between *Your library* and *Open PDF*. It opens
 a chat about all your books together: how they connect, what to read first, where two books cover the
 same topic (see 4.8).
+
+**TodaysReview** (`TodaysReview.tsx`, rules in `review.ts`): you answer *Again* or *Good*, and the word
+comes back after 1, 3, 7, 16, 35 or 90 days. At most 20 cards a day, 5 of them new.
+
+**ChapterTools** (`ChapterTools.tsx`): under the current chapter in the contents list. It shows key words
+to learn first, and starts a five-question check of the chapter.
 
 **VocabularyDrawer** (`VocabularyDrawer.tsx`): search, filter, edit, jump to the page, export,
 delete with Undo.
@@ -194,7 +200,7 @@ and interfaces for little value.
 
 | Problem | Example | Why it hurts |
 | --- | --- | --- |
-| Very large files | `App.tsx` (about 750 lines, about 20 state variables), `SelectionPopup` (680), `AskAIPanel` (650) | Hard to read, and one change can break something far away. |
+| Very large files | `AskAIPanel` (840 lines), `App.tsx` (790, about 25 state variables), `PdfPage` (690), `SelectionPopup` (680) | Hard to read, and one change can break something far away. |
 | Components do too much | `SelectionPopup` fetches data, plays sound, builds the saved record and draws the UI | You cannot test the logic without the UI. A `useWordLookup` hook would split it. |
 | One class, many jobs | `ProviderRegistry` stores settings, caches, and runs requests | Breaks the *Single Responsibility* principle. |
 | Shared code in the wrong place | Prompt builders and JSON parsing live in `openaiCompatibleProvider.ts`, but other providers and tools import them | The file name no longer tells the truth. |
