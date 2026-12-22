@@ -16,6 +16,7 @@ import type {
 } from "../src/shared/types";
 
 const api: PdfReaderAPI = {
+  setSlimTitleBar: (slim: boolean) => ipcRenderer.invoke("window:slim-title-bar", slim),
   openPdfDialog: () => ipcRenderer.invoke("pdf:open-dialog"),
   openPdfPath: (filePath: string) => ipcRenderer.invoke("pdf:open-path", filePath),
   getReadingState: () => ipcRenderer.invoke("state:get"),

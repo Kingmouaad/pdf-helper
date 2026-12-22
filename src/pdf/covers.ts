@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { loadPdf } from "./pdfWorker";
 
-// ponytail: covers live in localStorage (about 20 KB a book, room for a couple of hundred).
+// ponytail: covers live in localStorage (about 60 KB a book, and at most 20 books are listed).
 const KEY = "cover:";
 /** Twice the widest cover on screen, so it stays sharp. */
 const COVER_WIDTH = 400;
@@ -18,7 +18,7 @@ async function makeCover(filePath: string): Promise<string | null> {
     const canvas = document.createElement("canvas");
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
-    const canvasContext = canvas.getContext("2d");
+    const canvasContext = canvas.getContext("2d", { willReadFrequently: true }); // reading it back stays fast
     if (!canvasContext) return null;
     await page.render({ canvas, canvasContext, viewport }).promise;
     return canvas.toDataURL("image/jpeg", 0.8);

@@ -4,7 +4,6 @@ import React from "react";
 const PATHS = {
   book: "M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20",
   open: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
-  library: "M4 4v16M9 4v16M14 4l4 1 2 15-4-1z",
   list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
   prev: "m15 18-6-6 6-6",
   next: "m9 18 6-6-6-6",

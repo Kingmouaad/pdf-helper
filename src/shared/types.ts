@@ -363,6 +363,8 @@ export interface SaveProviderInput {
 }
 
 export interface PdfReaderAPI {
+  /** Smaller window buttons, for focus mode. */
+  setSlimTitleBar: (slim: boolean) => Promise<void>;
   // Milestone 1: PDF & reading state
   openPdfDialog: () => Promise<OpenedPdf | null>;
   openPdfPath: (filePath: string) => Promise<OpenedPdf | null>;

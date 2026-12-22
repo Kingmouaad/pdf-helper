@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { SavedWord } from "../shared/types";
 import { playPronunciation } from "../audio/pronunciation";
+import { filterWords } from "../pdf/hashiya";
 import { Icon } from "./Icon";
 import {
   btn,
@@ -16,6 +17,8 @@ import {
 } from "./ui";
 
 const UNDO_MS = 8000;
+/** Rows drawn at first, and added each time the end of the list comes near. */
+const ROWS = 100;
 
 interface VocabularyDrawerProps {
   currentDocumentTitle: string | null;
@@ -35,7 +38,8 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
   onClose,
   onWordsChanged,
 }) => {
-  const [words, setWords] = useState<SavedWord[]>([]);
+  const [saved, setSaved] = useState<SavedWord[]>([]);
+  const [rows, setRows] = useState(ROWS);
   const [query, setQuery] = useState("");
   const [docFilter, setDocFilter] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -50,15 +54,11 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
   const loadWords = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await window.pdfReaderAPI.listWords({
-        query: query.trim() || undefined,
-        documentTitle: docFilter || undefined,
-      });
-      setWords(list);
+      setSaved(await window.pdfReaderAPI.listWords());
     } finally {
       setLoading(false);
     }
-  }, [query, docFilter]);
+  }, []);
 
   useEffect(() => {
     void loadWords();
@@ -94,14 +94,16 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
     }
   };
 
+  const words = useMemo(() => filterWords(saved, query, docFilter), [saved, query, docFilter]);
+
   const allBooks = useMemo(() => {
     const set = new Set<string>();
     if (currentDocumentTitle) set.add(currentDocumentTitle);
-    for (const w of words) {
+    for (const w of saved) {
       set.add(w.documentTitle);
     }
     return Array.from(set).sort();
-  }, [words, currentDocumentTitle]);
+  }, [saved, currentDocumentTitle]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => {
@@ -182,13 +184,19 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
           className={INPUT}
           placeholder="Search words, translations, sentences…"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setRows(ROWS);
+          }}
         />
         <div className="flex items-center gap-2">
           <select
             className={INPUT}
             value={docFilter}
-            onChange={(e) => setDocFilter(e.target.value)}
+            onChange={(e) => {
+              setDocFilter(e.target.value);
+              setRows(ROWS);
+            }}
           >
             <option value="">All books</option>
             {allBooks.map((book) => (
@@ -231,18 +239,26 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
         )}
       </div>
 
-      <div className="flex flex-auto flex-col overflow-y-auto px-3.5 pt-2.5 pb-[72px]">
+      <div
+        className="flex flex-auto flex-col overflow-y-auto px-3.5 pt-2.5 pb-[72px]"
+        onScroll={({ currentTarget: list }) => {
+          if (rows < words.length && list.scrollHeight - list.scrollTop < 2 * list.clientHeight) {
+            setRows(rows + ROWS);
+          }
+        }}
+      >
         {loading && words.length === 0 ? (
           <div className={MUTED} style={{ padding: "16px" }}>
             Loading saved words…
           </div>
         ) : words.length === 0 ? (
           <div className={MUTED} style={{ padding: "16px" }}>
-            No saved words yet. Select any word or phrase in a PDF and click
-            “Save Word”.
+            {saved.length > 0
+              ? "No saved word matches."
+              : "No saved words yet. Select any word or phrase in a PDF and click “Save Word”."}
           </div>
         ) : (
-          words.map((w) => {
+          words.slice(0, rows).map((w) => {
             const isEditing = editingId === w.id;
             const isExpanded = expandedId === w.id;
             const dir = w.translationLang === "ar" ? "rtl" : "auto";

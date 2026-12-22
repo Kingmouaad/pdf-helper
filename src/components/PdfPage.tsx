@@ -47,7 +47,8 @@ interface PlacedNote {
 interface HashiyaProps {
   pageRef: React.RefObject<HTMLDivElement | null>;
   layerRef: React.RefObject<HTMLDivElement | null>;
-  ready: boolean;
+  /** A new object each time the text layer is ready; null while it is not. */
+  ready: object | null;
   pageWidth: number;
   pageHeight: number;
   fontSize: number;
@@ -284,7 +285,7 @@ const HashiyaNotes: React.FC<HashiyaProps> = ({
 /** Paints the text found by Ctrl+F on this page. */
 const FoundText: React.FC<{
   layerRef: React.RefObject<HTMLDivElement | null>;
-  ready: boolean;
+  ready: object | null;
   query: string;
 }> = ({ layerRef, ready, query }) => {
   useEffect(() => {
@@ -420,7 +421,9 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
     const textLayerRef = useRef<HTMLDivElement | null>(null);
 
     const [pagePoints, setPagePoints] = useState(defaultSize);
-    const [renderStatus, setRenderStatus] = useState<"idle" | "rendering" | "done">("idle");
+    /** What is on screen: null for nothing yet. Stays while a new size is drawn. */
+    const [rendered, setRendered] = useState<{ scale: number } | null>(null);
+    const textReady = rendered?.scale === scale ? rendered : null;
 
     // Layout follows `scale` instantly (cheap CSS); the expensive canvas + text-layer
     // render follows `renderScale`, which settles after zoom/resize stops changing.
@@ -452,7 +455,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
         if (textLayerEl) {
           textLayerEl.replaceChildren();
         }
-        setRenderStatus("idle");
+        setRendered(null);
         return;
       }
 
@@ -461,7 +464,6 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
       let textLayerInstance: TextLayer | null = null;
 
       const renderPage = async () => {
-        setRenderStatus("rendering");
         try {
           const page = await pdfDoc.getPage(pageNumber);
           if (cancelled) return;
@@ -486,14 +488,12 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
             outputScale *= Math.sqrt(MAX_CANVAS_PIXELS / pixels);
           }
 
-          // Display size comes from CSS (the canvas is 100% of the page box).
-          canvas.width = Math.floor(viewport.width * outputScale);
-          canvas.height = Math.floor(viewport.height * outputScale);
-
-          const ctx = canvas.getContext("2d");
+          // Drawn on a second canvas, so the old picture stays until the new one is complete.
+          const next = document.createElement("canvas");
+          next.width = Math.floor(viewport.width * outputScale);
+          next.height = Math.floor(viewport.height * outputScale);
+          const ctx = next.getContext("2d");
           if (!ctx) return;
-          ctx.setTransform(1, 0, 0, 1, 0, 0);
-          ctx.clearRect(0, 0, canvas.width, canvas.height);
 
           const transform =
             outputScale !== 1
@@ -502,13 +502,18 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
 
           renderTask = page.render({
             canvasContext: ctx,
-            canvas,
+            canvas: next,
             transform,
             viewport,
           });
 
           await renderTask.promise;
           if (cancelled) return;
+          // Display size comes from CSS (the canvas is 100% of the page box).
+          canvas.width = next.width;
+          canvas.height = next.height;
+          canvas.getContext("2d")?.drawImage(next, 0, 0);
+          next.width = 0; // free its memory now
 
           textLayerEl.replaceChildren();
           textLayerInstance = new TextLayer({
@@ -527,7 +532,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
           endOfContent.className = "endOfContent";
           textLayerEl.append(endOfContent);
 
-          setRenderStatus("done");
+          setRendered({ scale: renderScale });
         } catch (err) {
           if (
             err &&
@@ -539,7 +544,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
           }
           if (!cancelled) {
             console.error(`Failed to render page ${pageNumber}`, err);
-            setRenderStatus("idle");
+            setRendered(null);
           }
         }
       };
@@ -620,7 +625,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
       <div
         ref={containerRef}
         data-page-number={pageNumber}
-        className="relative shrink-0 overflow-hidden bg-(--paper) shadow-[0_6px_24px_rgba(0,0,0,0.45)] data-on-link:cursor-pointer"
+        className="relative shrink-0 overflow-hidden [content-visibility:auto] bg-(--paper) shadow-[0_6px_24px_rgba(0,0,0,0.45)] data-on-link:cursor-pointer"
         style={
           {
             width: `${cssWidth}px`,
@@ -638,7 +643,8 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
         onMouseMove={handleMouseMove}
       >
         <canvas ref={canvasRef} className="size-full in-data-[page-theme=night]:[filter:invert(0.88)_hue-rotate(180deg)] in-data-[page-theme=sepia]:mix-blend-multiply" />
-        <div ref={textLayerRef} className="textLayer" />
+        {/* Hidden while the size changes: laying it out again costs more than all the rest. */}
+        <div ref={textLayerRef} className="textLayer" hidden={!textReady} />
         {links.map((link, i) => (
           // For keyboard users; the mouse is handled by the page above.
           <button
@@ -660,7 +666,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
           <HashiyaNotes
             pageRef={containerRef}
             layerRef={textLayerRef}
-            ready={renderStatus === "done" && renderScale === scale}
+            ready={textReady}
             pageWidth={cssWidth}
             pageHeight={cssHeight}
             fontSize={Math.round(Math.max(11, Math.min(19, 11 * viewportScale)))}
@@ -672,7 +678,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
         {findQuery && isActiveRegion && (
           <FoundText
             layerRef={textLayerRef}
-            ready={renderStatus === "done" && renderScale === scale}
+            ready={textReady}
             query={findQuery}
           />
         )}
@@ -682,7 +688,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
             onCapture={(url) => onFigureCaptured(url, pageNumber)}
           />
         )}
-        {renderStatus !== "done" && (
+        {!rendered && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#f5f6f8] text-base text-[#7a8290]">Page {pageNumber}</div>
         )}
       </div>

@@ -14,6 +14,7 @@ import type {
   SelectionContext,
   WikipediaTranslateResult,
 } from "../shared/types";
+import { getTtsStatus, prefetchKokoroModel } from "../audio/kokoroTts";
 import { playPronunciation, stopPronunciation } from "../audio/pronunciation";
 import { useEscapeKey } from "../hooks/useEscapeKey";
 import { Icon } from "./Icon";
@@ -39,6 +40,8 @@ function readBoolPref(key: string, defaultValue: boolean): boolean {
   }
   return defaultValue;
 }
+
+export const autoSoundOn = () => readBoolPref(AUTO_SOUND_KEY, true);
 
 /**
  * Where to put a popup of the measured size: below the anchor, else above it,
@@ -86,7 +89,7 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
     readBoolPref(AUTO_TRANSLATE_KEY, true)
   );
   const [autoSound, setAutoSound] = useState<boolean>(() =>
-    readBoolPref(AUTO_SOUND_KEY, true)
+    autoSoundOn()
   );
 
   const [wikiLoading, setWikiLoading] = useState(false);
@@ -115,6 +118,11 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
       aiState.providers.find((p) => p.id === id) ?? aiState.providers[0] ?? null
     );
   }, [aiState]);
+
+  // With automatic sound off, the voice model is loaded here, not before.
+  useEffect(() => {
+    if (getTtsStatus().status === "idle") prefetchKokoroModel();
+  }, []);
 
   const toggleAutoTranslate = () => {
     setAutoTranslate((prev) => {

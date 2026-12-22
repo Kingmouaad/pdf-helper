@@ -1,11 +1,16 @@
 import React from "react";
 import type { ProviderSummary } from "../shared/types";
 import type { ChapterSpan } from "../pdf/viewerUtils";
+import brand from "../assets/brand.svg";
 import { Icon } from "./Icon";
 import { btn, KBD } from "./ui";
 
 // Icon-only buttons on narrow windows (aria-labels keep them accessible).
 const WIDE_ONLY = "[@media(max-width:1180px)]:hidden";
+
+// The toolbar is also the title bar: it leaves room for the window buttons, wherever the system puts them.
+const TITLE_BAR =
+  "shrink-0 select-none [-webkit-app-region:drag] pl-[calc(env(titlebar-area-x,0px)+14px)] pr-[calc(100vw-env(titlebar-area-x,0px)-env(titlebar-area-width,100vw)+14px)]";
 
 interface ToolbarProps {
   fileName: string | null;
@@ -45,8 +50,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onOpenAISettings,
 }) => (
   <>
-    <header className="relative flex h-[52px] shrink-0 items-center justify-between gap-3 bg-surface px-3.5 select-none in-data-focus:hidden" data-ui="toolbar">
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+    <header className={`relative flex h-[52px] items-center justify-between gap-3 bg-surface bg-[radial-gradient(340px_90px_at_0_0,var(--color-accent-soft),transparent)] in-data-focus:hidden ${TITLE_BAR}`} data-ui="toolbar">
+      <div className="flex min-w-0 flex-1 items-center gap-2 [&>button]:shrink-0">
+        {!fileName && (
+          <>
+            <img src={brand} alt="" className="mr-1 size-7 shrink-0" />
+            <span className="truncate font-serif text-lg text-ink">Vocabulary Reader</span>
+          </>
+        )}
         {fileName && (
           <button
             type="button"
@@ -55,20 +66,21 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             title="Back to library"
             aria-label="Library"
           >
-            <Icon name="library" />
+            <img src={brand} alt="" className="-my-1 size-6" />
             <span className={WIDE_ONLY}>Library</span>
           </button>
         )}
-        <button
-          type="button"
-          className={btn(fileName ? "ghost" : "primary", "bar")}
-          onClick={onOpenPdf}
-          title="Open a local PDF file (Ctrl+O)"
-          aria-label="Open PDF"
-        >
-          <Icon name="open" />
-          {!fileName && <span className={WIDE_ONLY}>Open PDF</span>}
-        </button>
+        {fileName && (
+          <button
+            type="button"
+            className={btn("ghost", "bar")}
+            onClick={onOpenPdf}
+            title="Open a local PDF file (Ctrl+O)"
+            aria-label="Open PDF"
+          >
+            <Icon name="open" />
+          </button>
+        )}
         {hasOutline && (
           <button
             type="button"
@@ -149,6 +161,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         </button>
       </div>
     </header>
+
+    {fileName && (
+      <div
+        className={`hidden h-[30px] items-center bg-viewer text-xs text-muted in-data-focus:flex ${TITLE_BAR}`}
+        data-ui="toolbar"
+      >
+        <span className="truncate">{chapter?.title || fileName}</span>
+      </div>
+    )}
 
     {fileName && totalPages > 0 && (
       <div

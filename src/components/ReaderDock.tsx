@@ -13,6 +13,9 @@ const SWATCHES: Record<PageTheme, string> = {
   night: "border border-muted bg-[#1c1e23]",
 };
 
+/** Hidden when the reading area is narrow. Page themes and focus mode are also in Ctrl+K. */
+const ROOMY = "@max-[700px]:hidden";
+
 const READOUT = "min-w-11 text-center text-sm text-muted";
 
 interface ReaderDockProps {
@@ -112,7 +115,7 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
         <Icon name="next" />
       </button>
 
-      <div className="mx-1 h-5 w-px bg-line" />
+      <div className={`mx-1 h-5 w-px bg-line ${ROOMY}`} />
 
       <button
         type="button"
@@ -124,7 +127,7 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
       >
         <Icon name="minus" />
       </button>
-      <span className={READOUT}>{Math.round(zoomScale * 100)}%</span>
+      <span className={`${READOUT} @max-[440px]:hidden`}>{Math.round(zoomScale * 100)}%</span>
       <button
         type="button"
         className={btn("dock", "bar")}
@@ -140,19 +143,20 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
         className={btn("dock", "bar")}
         onClick={zoomMode === "fit-width" ? () => onSetCustomZoom(1.0) : onSetFitWidth}
         title="Fit page width (Ctrl+0)"
+        aria-label="Fit page width"
         aria-pressed={zoomMode === "fit-width"}
       >
         <Icon name="fit" />
-        Fit
+        <span className={ROOMY}>Fit</span>
       </button>
 
-      <div className="mx-1 h-5 w-px bg-line" />
+      <div className={`mx-1 h-5 w-px bg-line ${ROOMY}`} />
 
       {PAGE_THEMES.map((t) => (
         <button
           key={t}
           type="button"
-          className={btn("dock", "bar")}
+          className={`${btn("dock", "bar")} ${ROOMY}`}
           onClick={() => onSetTheme(t)}
           title={`${t} page`}
           aria-label={`${t} page`}
@@ -162,11 +166,11 @@ export const ReaderDock: React.FC<ReaderDockProps> = ({
         </button>
       ))}
 
-      <div className="mx-1 h-5 w-px bg-line" />
+      <div className={`mx-1 h-5 w-px bg-line ${ROOMY}`} />
 
       <button
         type="button"
-        className={btn("dock", "bar")}
+        className={`${btn("dock", "bar")} ${ROOMY}`}
         onClick={onToggleFocus}
         title={focusMode ? "Leave focus mode (Esc)" : "Focus mode (F)"}
         aria-pressed={focusMode}

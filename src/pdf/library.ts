@@ -15,7 +15,7 @@ export interface BookInfo {
 
 const KEY = "book:";
 const FIRST_PAGES = 10;
-// ponytail: kept in localStorage next to the covers (at most about 8 KB a book, a cover is 20 KB).
+// ponytail: kept in localStorage next to the covers (at most about 8 KB a book, a cover is 60 KB).
 const MAX_TEXT = 5000;
 const MAX_CHAPTERS = 40;
 

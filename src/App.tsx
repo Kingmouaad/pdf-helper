@@ -27,12 +27,13 @@ import { ExportModal } from "./components/ExportModal";
 import { OutlineSidebar } from "./components/OutlineSidebar";
 import { PdfViewer } from "./components/PdfViewer";
 import { PAGE_THEMES, ReaderDock, type PageTheme } from "./components/ReaderDock";
-import { SelectionPopup } from "./components/SelectionPopup";
+import { autoSoundOn, SelectionPopup } from "./components/SelectionPopup";
 import { Toolbar } from "./components/Toolbar";
 import { VocabularyDrawer } from "./components/VocabularyDrawer";
 import { WelcomeScreen } from "./components/WelcomeScreen";
-import { initPreferredVoice, prefetchKokoroModel } from "./audio/kokoroTts";
+import { getTtsStatus, initPreferredVoice, prefetchKokoroModel } from "./audio/kokoroTts";
 import { loadLemmatizer } from "./pdf/lemmatizer";
+import { useMediaQuery } from "./hooks/useMediaQuery";
 
 interface ActiveDocument {
   docKey: string;
@@ -108,6 +109,14 @@ export const App: React.FC = () => {
   currentPageRef.current = currentPage;
   zoomModeRef.current = zoomMode;
   zoomScaleRef.current = zoomScale;
+
+  // In a narrow window a side panel takes the place of the contents list, which comes back after it.
+  const narrow = useMediaQuery("(max-width: 1200px)");
+  const outlineShown = outlineOpen && !(narrow && rightPanel !== "none");
+  const toggleOutline = () => {
+    setOutlineOpen(!outlineShown);
+    if (narrow) setRightPanel("none");
+  };
 
   const activeProvider = useMemo(() => {
     const id = aiState.settings.activeProviderId;
@@ -247,15 +256,8 @@ export const App: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     initPreferredVoice();
-    // Warm heavy, rarely-needed-at-launch assets when the UI is idle, not while the first
-    // book is loading: the lemmatizer lexicon (own chunk) and the TTS model.
-    const idleHandle = window.requestIdleCallback(
-      () => {
-        void loadLemmatizer();
-        prefetchKokoroModel();
-      },
-      { timeout: 5000 }
-    );
+    // Warm the lemmatizer lexicon (own chunk) when the UI is idle, not while the first book loads.
+    const idleHandle = window.requestIdleCallback(() => void loadLemmatizer(), { timeout: 5000 });
 
     const init = async () => {
       try {
@@ -290,6 +292,18 @@ export const App: React.FC = () => {
       window.cancelIdleCallback(idleHandle);
     };
   }, [loadOpenedPdf]);
+
+  // The voice model takes ~300 MB: warm it only for a reader who hears every word, once a book is open.
+  useEffect(() => {
+    if (!activeDoc || !autoSoundOn() || getTtsStatus().status !== "idle") return;
+    const handle = window.requestIdleCallback(prefetchKokoroModel);
+    return () => window.cancelIdleCallback(handle);
+  }, [activeDoc]);
+
+  const slimTitleBar = focusMode && activeDoc !== null;
+  useEffect(() => {
+    void window.pdfReaderAPI.setSlimTitleBar(slimTitleBar);
+  }, [slimTitleBar]);
 
   // Persist on page or zoom changes
   useEffect(() => {
@@ -538,7 +552,7 @@ export const App: React.FC = () => {
                   label: "Toggle contents",
                   run: () => {
                     setFocusMode(false);
-                    setOutlineOpen((v) => !v);
+                    toggleOutline();
                   },
                 },
               ]
@@ -576,7 +590,7 @@ export const App: React.FC = () => {
         chapters={chapters}
         chapter={chapter}
         hasOutline={(activeDoc?.outline.length ?? 0) > 0}
-        outlineOpen={outlineOpen}
+        outlineOpen={outlineShown}
         rightPanel={rightPanel}
         activeProvider={activeProvider}
         wordCount={wordCount}
@@ -590,7 +604,7 @@ export const App: React.FC = () => {
           setSelection(null);
           setPalette("all");
         }}
-        onToggleOutline={() => setOutlineOpen((v) => !v)}
+        onToggleOutline={toggleOutline}
         onToggleRightPanel={handleToggleRightPanel}
         onOpenAISettings={() => setSettingsOpen(true)}
       />
@@ -604,7 +618,7 @@ export const App: React.FC = () => {
         <div className="flex min-h-0 flex-auto overflow-hidden">
           {activeDoc ? (
             <>
-              {outlineOpen && activeDoc.outline.length > 0 && (
+              {outlineShown && activeDoc.outline.length > 0 && (
                 <OutlineSidebar
                   outline={activeDoc.outline}
                   currentPage={currentPage}
@@ -626,7 +640,7 @@ export const App: React.FC = () => {
                   }
                 />
               )}
-              <div className="relative flex min-w-0 flex-auto">
+              <div className="@container relative flex min-w-0 flex-auto">
                 <PdfViewer
                   docKey={activeDoc.docKey}
                   fileName={activeDoc.fileName}

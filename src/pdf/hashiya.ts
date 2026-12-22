@@ -43,6 +43,19 @@ export function buildEntries(words: SavedWord[]): WordEntry[] {
   return [...byKey.values()];
 }
 
+/** Words of one book ("" for all) that have the text in any of their fields. */
+export function filterWords(words: SavedWord[], query: string, book: string): SavedWord[] {
+  const q = query.trim().toLowerCase();
+  return words.filter(
+    (w) =>
+      (!book || w.documentTitle === book) &&
+      (!q ||
+        [w.word, w.selectedText, w.translation, w.contextSentence, w.definition, w.documentTitle].some(
+          (field) => field?.toLowerCase().includes(q)
+        ))
+  );
+}
+
 const TOKEN = /\p{L}+(?:['’-]\p{L}+)*/gu;
 
 export async function lemmaMap(text: string): Promise<Map<string, string>> {

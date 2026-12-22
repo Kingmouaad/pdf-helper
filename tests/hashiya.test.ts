@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildEntries,
   claimSeen,
+  filterWords,
   findMatches,
   KNOWN_SEEN,
   lemmaMap,
@@ -79,5 +80,17 @@ describe("hashiya fading and seen counting", () => {
     const again = claimSeen(first.ledger, "mon", ["b", "c"]);
     expect(again.fresh).toEqual(["c"]);
     expect(claimSeen(again.ledger, "tue", ["a"]).fresh).toEqual(["a"]);
+  });
+
+  it("filters saved words by text and by book", () => {
+    const list = [
+      word({ id: "1", word: "quorum", selectedText: "quorum", documentTitle: "a.pdf" }),
+      word({ id: "2", documentTitle: "b.pdf" }),
+    ];
+    const ids = (query: string, book = "") => filterWords(list, query, book).map((w) => w.id);
+    expect(ids(" QUOR ")).toEqual(["1"]);
+    expect(ids("ينشر", "b.pdf")).toEqual(["2"]);
+    expect(ids("", "a.pdf")).toEqual(["1"]);
+    expect(ids("100%")).toEqual([]);
   });
 });

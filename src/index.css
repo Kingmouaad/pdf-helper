@@ -138,6 +138,16 @@
     scrollbar-color: #3a4150 transparent;
   }
 
+  /* The toolbar moves the window. Whatever can be clicked, or lies over it, must not. */
+  button,
+  input,
+  select,
+  dialog,
+  [data-modal],
+  [data-ui="popup"] {
+    -webkit-app-region: no-drag;
+  }
+
   /* Visible keyboard focus everywhere (mouse clicks stay ring-free) */
   :focus-visible {
     outline: 2px solid var(--color-accent);

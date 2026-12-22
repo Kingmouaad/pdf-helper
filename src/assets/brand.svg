@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#33231b"/>
+      <stop offset="1" stop-color="#15161a"/>
+    </linearGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#f4ecda"/>
+      <stop offset="1" stop-color="#d6c8ab"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#tile)"/>
+  <rect x="1.500" y="1.500" width="61" height="61" rx="13.500" fill="none" stroke="#7d5945" stroke-width="1.500"/>
+  <path d="M32 19C26 14.500 18 13.500 10.500 15v32c7.500-1.500 15.500-.5 21.500 4z" fill="url(#left)"/>
+  <path d="M32 19c6-4.500 14-5.500 21.500-4v32c-7.500-1.500-15.500-.5-21.500 4z" fill="#fbf6ea"/>
+  <path d="M16 23.500c4-.4 7.500.1 11 1.700M16 30.500c4-.4 7.500.1 11 1.700M16 37.500c2.600-.3 4.800-.1 7 .5" fill="none" stroke="#6b6354" stroke-width="2.200" stroke-linecap="round"/>
+  <path d="M37 25.200c3.500-1.600 7-2.100 11-1.700" fill="none" stroke="#6b6354" stroke-width="2.200" stroke-linecap="round"/>
+  <path d="M37 34.200c3.500-1.600 7-2.100 11-1.700" fill="none" stroke="#d9734a" stroke-width="5" stroke-linecap="round"/>
+</svg>

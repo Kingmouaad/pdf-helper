@@ -23,6 +23,10 @@ import { ReadingStateStore } from "./stateStore";
 import { TtsClient } from "./tts/ttsClient";
 import { SqliteWordRepository } from "./vocab/sqliteWordRepository";
 
+/** The window buttons sit inside the app's own toolbar (52px), or a slim bar in focus mode. */
+const TITLE_BAR = { color: "#00000000", symbolColor: "#ece9e2", height: 52 };
+const SLIM_TITLE_BAR = { ...TITLE_BAR, symbolColor: "#a9a79f", height: 30 };
+
 let mainWindow: BrowserWindow | null = null;
 let stateStore: ReadingStateStore;
 let dictionaryProvider: FreeDictionaryProvider;
@@ -95,7 +99,11 @@ function createWindow(): void {
     minWidth: 860,
     minHeight: 620,
     title: "PDF Vocabulary Reader",
-    backgroundColor: "#14161a",
+    backgroundColor: "#0e0f11",
+    titleBarStyle: "hidden",
+    titleBarOverlay: TITLE_BAR,
+    // The packaged app takes its icon from the .exe.
+    icon: app.isPackaged ? undefined : path.join(__dirname, "../../build/icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -124,6 +132,11 @@ function createWindow(): void {
 }
 
 function registerIpcHandlers(): void {
+  ipcMain.handle("window:slim-title-bar", (_event, slim: boolean) => {
+    if (process.platform === "darwin") return; // its buttons don't change size
+    mainWindow?.setTitleBarOverlay(slim === true ? SLIM_TITLE_BAR : TITLE_BAR);
+  });
+
   /* ---- Milestone 1: PDF & Reading State ---- */
   ipcMain.handle("pdf:open-dialog", async () => {
     const options: Electron.OpenDialogOptions = {
