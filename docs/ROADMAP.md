@@ -1,6 +1,8 @@
 # Roadmap: optimization and what we plan to build
 
-Status: **planning**. Only the Electron build (section 1) is implemented. Everything from section 3 on is a proposal.
+Status: **partly built**. Section 1 is done, and so are the parts of sections 4 and 6 marked "Done". The rest is a proposal.
+
+For learning features (review, quizzes, chapter preparation), see [FEATURE_IDEAS.md](FEATURE_IDEAS.md).
 
 ## 1. Done
 
@@ -52,27 +54,13 @@ Ordered by expected value. None of these is started.
 
 ## 4. Proposal: library page layout
 
-**Problem today:** recent books are stacked in a column. They should sit in a row and wrap onto the next line when there are many.
+The wrapping card grid is **done**. State of the other ideas, in order of value:
 
-**Fix (small, CSS-only first step):**
-
-```css
-.recent-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-  gap: 16px;
-}
-```
-
-`auto-fill` keeps the column count stable as the window resizes and wraps automatically; `min(100%, 220px)` avoids overflow in a narrow window. Cards keep a fixed height so rows line up.
-
-**Then, in order of value:**
-
-1. **Cover thumbnails.** Render page 1 to a small canvas once, store it in the user-data folder, reuse it (Apple Books, StoryGraph and Calibre all lead with covers).
-2. **Progress ring or bar on each card** plus "page 124 / 480" (already stored).
-3. **"Continue reading" row** pinned above the grid (Readwise, Apple Books, mymind's "Top of Mind").
-4. **Search + sort** (recent, title, progress) and **grid/list toggle** (Airtable-style view switch, Calibre).
-5. **Pin / remove** from the card menu; remember the choice.
+1. **Cover thumbnails. Done** (`src/pdf/covers.ts`; stored in `localStorage`, not the user-data folder). Render page 1 once and reuse it (Apple Books, StoryGraph and Calibre all lead with covers).
+2. **Progress on each card. Done** (percent read).
+3. **"Continue reading"** above the grid. **Done**, as one card for the last book (Readwise, Apple Books, mymind's "Top of Mind").
+4. **Search + sort** (recent, title, progress) and **grid/list toggle** (Airtable-style view switch, Calibre). Not started.
+5. **Pin / remove.** Remove is **done**; pin is not started.
 
 Wireframe:
 
@@ -156,10 +144,10 @@ Why this fits: the strip adds multi-document work without a second window; the t
 
 ## 6. Suggested order
 
-1. Library grid wrap (CSS only), then cover thumbnails and progress. **Smallest visible win.**
+1. Library grid wrap, cover thumbnails and progress. **Done.**
 2. Tab strip with per-tab position restore and a live-document cap.
-3. Command palette (jump to page, open book, toggle panels).
-4. Vocabulary review (spaced repetition) and Anki export.
+3. Command palette (`Ctrl+K`). **Done.**
+4. Vocabulary review and Anki export. **Partly done:** a daily review and a CSV for Anki exist; the review has no schedule yet.
 5. Peek / split view.
 6. Packaging polish: icon, signing, auto-update, CI.
 
