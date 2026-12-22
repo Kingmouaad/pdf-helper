@@ -47,7 +47,7 @@ function parseBlocks(raw: string): Block[] {
     }
 
     // Fenced code block
-    const fence = line.match(/^```(\w*)\s*$/);
+    const fence = line.match(/^```([^`]*)$/);
     if (fence) {
       const lang = fence[1] || "";
       const body: string[] = [];
@@ -118,8 +118,10 @@ function parseBlocks(raw: string): Block[] {
       continue;
     }
 
-    // Paragraph (consume until blank / block start)
-    const para: string[] = [];
+    // Paragraph (consume until blank / block start). Always takes this line: a half-streamed
+    // "## " is no heading yet, and skipping it would loop for ever.
+    const para: string[] = [line.trim()];
+    i += 1;
     while (
       i < lines.length &&
       lines[i].trim() &&
@@ -133,9 +135,7 @@ function parseBlocks(raw: string): Block[] {
       para.push(lines[i].trim());
       i += 1;
     }
-    if (para.length) {
-      blocks.push({ type: "paragraph", text: para.join(" ") });
-    }
+    blocks.push({ type: "paragraph", text: para.join(" ") });
   }
 
   return blocks;
