@@ -124,7 +124,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             className={`col-start-3 justify-self-end ${btn("primary", "lg")}`}
             onClick={onOpenDialog}
           >
-            Open PDF · Ctrl O
+            Open PDF · Ctrl&nbsp;O
           </button>
         </header>
 

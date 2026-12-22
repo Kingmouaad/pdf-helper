@@ -62,8 +62,8 @@ describe("readBook", () => {
   });
 
   it("takes chapters from below a few parts, without cover and index", async () => {
-    const outline = [node("Book", [node("Cover"), node("Part I", [node("1. Trees")]), node("Index")])];
-    expect((await readBook(pdf(["a"], outline))).chapters).toEqual(["Part I", "1. Trees"]);
+    const outline = [node("Book", [node("Cover"), node("Part I", [node("1. Trees")]), node("Indexing"), node("Part I Conclusion"), node("Index")])];
+    expect((await readBook(pdf(["a"], outline))).chapters).toEqual(["Part I", "1. Trees", "Indexing"]);
   });
 });
 

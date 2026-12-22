@@ -95,6 +95,7 @@ export const LibraryChat: React.FC<LibraryChatProps> = ({
   const ask = async (question: string, history: Turn[]) => {
     const id = crypto.randomUUID();
     requestRef.current = id;
+    inputRef.current?.focus(); // the clicked question or "Try again" disappears
     setTurns([...history, { id, question, answer: "", pending: true }]);
     try {
       await window.pdfReaderAPI.startChat(id, {
@@ -192,7 +193,7 @@ export const LibraryChat: React.FC<LibraryChatProps> = ({
                   }`}
             </span>
           </summary>
-          <ul className="mt-2 flex max-h-[132px] flex-wrap gap-1.5 overflow-y-auto">
+          <ul className="mt-2 flex max-h-[168px] flex-wrap gap-1.5 overflow-y-auto">
             {documents.map((d) => (
               <li key={d.filePath} className="max-w-full">
                 <button
@@ -236,7 +237,8 @@ export const LibraryChat: React.FC<LibraryChatProps> = ({
           {turns.map((t, i) => (
             <section
               key={t.id}
-              className="flex flex-col gap-3"
+              // As tall as the view, so a new question moves to the top and its answer is seen.
+              className="flex shrink-0 flex-col gap-3 last:min-h-full"
               ref={i === turns.length - 1 ? lastTurnRef : undefined}
             >
               <div

@@ -40,7 +40,7 @@ export function bookName(fileName: string): string {
 }
 
 const NOT_A_CHAPTER =
-  /^(cover|(half )?title|copyright|(brief )?(table of )?contents|dedication|praise|preface|foreword|acknowledg|index|glossary|bibliography|references|about the auth|colophon)/i;
+  /^([a-z]\. )?(cover|(half )?title( page)?|copyright\b.*|(brief )?(table of )?contents|dedication|praise\b.*|preface\b.*|foreword\b.*|acknowledge?ments?|index|glossary|bibliography|references|about the auth.*|colophon|(part \w+ )?conclusion)$/i;
 const LEGAL_OR_PRAISE =
   /all rights reserved|registered trademark|errors or omissions|errata|^praise for|^dedication|^(brief )?(table of )?contents/i;
 
@@ -85,7 +85,7 @@ function describe({ fileName, lastPage, totalPages, info }: LibraryBook, index: 
     info?.author && `Author: ${info.author}`,
     `The reader is on page ${lastPage}${totalPages ? ` of ${totalPages}` : ""}`,
     !info?.text && !info?.chapters.length && "Only the name is known: the file could not be read.",
-    info && info.chapters.length > 0 && `Chapters: ${info.chapters.join("; ")}`,
+    info && info.chapters.length > 0 && `Chapters of ${name}: ${info.chapters.join("; ")}`,
     info?.text && `First pages: ${info.text}`,
   ]
     .filter(Boolean)
