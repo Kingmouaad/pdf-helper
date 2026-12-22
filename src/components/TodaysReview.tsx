@@ -18,7 +18,7 @@ const MAIN_BTN =
 const SIDE_BTN =
   "h-11 flex-auto cursor-pointer rounded-xl border border-paper-ink px-1.5 py-px font-semibold focus-visible:outline-paper-mark disabled:cursor-default disabled:opacity-50";
 
-const cleanError = (err: unknown) =>
+export const cleanError = (err: unknown) =>
   err instanceof Error
     ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "")
     : "The request failed.";
