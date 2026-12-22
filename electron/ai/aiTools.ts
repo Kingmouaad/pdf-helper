@@ -353,11 +353,13 @@ function flow(data: Record<string, unknown>): Diagram {
   if (new Set(ids).size < ids.length) throw new Error("Two nodes have the same id");
 
   // Models often leave out "next" where the flow goes on to the node written after it. That is not
-  // so when another arrow already leads there: then this node ends a branch.
-  const targets = new Set(
-    raw.flatMap((n) => (Array.isArray(n.next) ? n.next.map((e) => String(e?.to ?? "").trim()) : []))
-  );
-  const goesOn = (i: number) => i + 1 < ids.length && !raw[i].end && !targets.has(ids[i + 1]);
+  // so when an earlier decision already leads there: then this node ends a branch.
+  const goesOn = (i: number) =>
+    i + 1 < ids.length &&
+    !raw[i].end &&
+    !raw
+      .slice(0, i)
+      .some((n) => Array.isArray(n.next) && n.next.some((e) => String(e?.to ?? "").trim() === ids[i + 1]));
 
   const edges = raw.flatMap((n, i) =>
     list(n.next ?? (goesOn(i) ? [{ to: ids[i + 1] }] : []), "next", 0, 3).map((value): FlowEdge => {

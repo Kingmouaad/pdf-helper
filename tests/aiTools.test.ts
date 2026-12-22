@@ -185,6 +185,8 @@ describe("diagrams", () => {
   it("follows the written order where next is left out, except after a branch", () => {
     const d = flow({ id: "a", label: "Find" }, ask, { id: "c", label: "Add", end: "success" }, { id: "d", label: "Split", next: [{ to: "a" }] });
     expect(pairs(d)).toEqual(["ab", "bcyes", "bdno", "da"]);
+    // A loop back to b does not stop a from leading to it.
+    expect(pairs(flow({ id: "a", label: "Find" }, ask, { id: "c", label: "Add" }, { id: "d", label: "Split", next: [{ to: "b" }] }))).toEqual(["ab", "bcyes", "bdno", "db"]);
     // "ok" only where the flow ends.
     expect(d).toMatchObject({ nodes: [{ id: "a" }, { id: "b" }, { id: "c", ok: true }, { id: "d" }] });
     expect(flow({ id: "a", label: "A", end: "success", next: [{ to: "b" }] }, { id: "b", label: "B" }, { id: "c", label: "C" })).toMatchObject({
