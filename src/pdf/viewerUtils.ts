@@ -110,6 +110,27 @@ type RawOutlineItem = {
   items: RawOutlineItem[];
 };
 
+/** Where a PDF destination points: the page, and the height on it (PDF units) when it names one. */
+export async function resolveDest(
+  pdfDoc: PDFDocumentProxy,
+  dest: string | unknown[] | null | undefined
+): Promise<{ page: number; top: number | null } | null> {
+  try {
+    const d = typeof dest === "string" ? await pdfDoc.getDestination(dest) : dest;
+    if (!Array.isArray(d) || d[0] == null) return null;
+    const index =
+      typeof d[0] === "number"
+        ? d[0]
+        : await pdfDoc.getPageIndex(d[0] as Parameters<PDFDocumentProxy["getPageIndex"]>[0]);
+    const kind = (d[1] as { name?: string } | undefined)?.name;
+    const top =
+      kind === "XYZ" ? d[3] : kind === "FitH" || kind === "FitBH" ? d[2] : kind === "FitR" ? d[5] : null;
+    return { page: index + 1, top: typeof top === "number" ? top : null };
+  } catch {
+    return null;
+  }
+}
+
 export async function resolveOutline(
   pdfDoc: PDFDocumentProxy
 ): Promise<OutlineNode[]> {
@@ -118,30 +139,11 @@ export async function resolveOutline(
     return [];
   }
 
-  const resolveDestPage = async (
-    dest: string | unknown[] | null
-  ): Promise<number | null> => {
-    try {
-      let resolved = dest;
-      if (typeof dest === "string") {
-        resolved = await pdfDoc.getDestination(dest);
-      }
-      if (Array.isArray(resolved) && resolved[0]) {
-        const ref = resolved[0] as Parameters<PDFDocumentProxy["getPageIndex"]>[0];
-        const index = await pdfDoc.getPageIndex(ref);
-        return index + 1;
-      }
-    } catch {
-      return null;
-    }
-    return null;
-  };
-
   const mapItems = async (items: RawOutlineItem[]): Promise<OutlineNode[]> => {
     return Promise.all(
       items.map(async (item) => ({
         title: item.title || "Untitled section",
-        pageNumber: await resolveDestPage(item.dest),
+        pageNumber: (await resolveDest(pdfDoc, item.dest))?.page ?? null,
         items: item.items?.length ? await mapItems(item.items) : [],
       }))
     );

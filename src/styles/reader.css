@@ -219,3 +219,18 @@
 .palette-empty {
   padding: 16px;
 }
+
+/* The mouse passes through to the text; PdfPage matches clicks by position. */
+.pdf-link {
+  position: absolute;
+  z-index: 3;
+  padding: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+}
+
+.pdf-page.on-link,
+.pdf-page.on-link .textLayer * {
+  cursor: pointer;
+}

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type {
@@ -103,6 +103,11 @@ function createWindow(): void {
   });
   // Hidden, not removed: the menu still provides Ctrl+O and the other shortcuts.
   mainWindow.setMenuBarVisibility(false);
+  // Links from a PDF or an AI answer open in the system browser, never inside the app.
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
 
   const isDev = process.argv.includes("--dev");
   if (isDev) {

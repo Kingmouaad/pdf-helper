@@ -8,6 +8,7 @@ import {
   findActivePage,
   type PageRectSummary,
 } from "../pdf/viewerUtils";
+import { linkTarget, type PageLink } from "../pdf/links";
 import { buildEntries, claimSeen, type SeenLedger, type WordEntry } from "../pdf/hashiya";
 import { PdfPage } from "./PdfPage";
 import "../styles/hashiya.css";
@@ -111,17 +112,32 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
   );
 
   const scrollToPageImmediate = useCallback(
-    (targetPage: number, behavior: ScrollBehavior = "auto") => {
+    (targetPage: number, behavior: ScrollBehavior = "auto", offset = 0) => {
       const container = scrollContainerRef.current;
       const clamped = clampPage(targetPage, totalPages);
       const pageEl = pageElementsRef.current.get(clamped);
       if (!container || !pageEl) return;
 
       programmaticScrollUntilRef.current = performance.now() + 350;
-      const topOffset = Math.max(0, pageEl.offsetTop - 20);
+      const topOffset = Math.max(0, pageEl.offsetTop + offset * pageEl.offsetHeight - 20);
       container.scrollTo({ top: topOffset, behavior });
     },
     [totalPages]
+  );
+
+  const followLink = useCallback(
+    async (link: PageLink, fromPage: number) => {
+      if (link.url) {
+        window.open(link.url); // main.ts hands it to the system browser
+        return;
+      }
+      const target = await linkTarget(pdfDoc, link, fromPage);
+      if (!target) return;
+      onTextSelected(null);
+      onPageChange(clampPage(target.page, totalPages));
+      scrollToPageImmediate(target.page, "auto", target.offset);
+    },
+    [pdfDoc, totalPages, onTextSelected, onPageChange, scrollToPageImmediate]
   );
 
   // Restore lastPage once per opened document
@@ -381,6 +397,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = React.memo(({
             entries={activePages.has(pageNumber) ? entries : NO_ENTRIES}
             onSeen={handleSeen}
             onSetSeen={setSeen}
+            onFollowLink={followLink}
             onFigureCaptured={
               figureSelectActive && activePages.has(pageNumber) ? onFigureCaptured : undefined
             }

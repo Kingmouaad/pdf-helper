@@ -376,6 +376,14 @@ not matched.
 You drag a box. The app cuts that part out of the canvas, limits it to 1280 pixels and sends it as a
 PNG to a vision model. It works on scanned pages too.
 
+### 5.9 Links
+
+Drawing a page does not make its links work. A PDF stores them apart, as **annotations**: a rectangle
+and a target (a web address or a place in the book). `links.ts` reads them. The link areas let the
+mouse pass through to the text, and a click is matched by position, so you can still select a word
+inside a link. A click waits 300 ms, so a double-click selects the word instead of jumping. Web links
+go to your normal browser, and the main process allows only `http`, `https` and `mailto`.
+
 ---
 
 ## 6. Lessons for you as an engineer

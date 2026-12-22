@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TextLayer, type PDFDocumentProxy, type RenderTask } from "pdfjs-dist";
 import { CSS_UNITS } from "../pdf/pdfWorker";
+import { linkAt, readLinks, type PageLink } from "../pdf/links";
 import {
   findMatches,
   indexTextLayer,
@@ -20,6 +21,8 @@ const SEEN_AFTER_MS = 4000;
 const MIN_NOTE_WIDTH = 56;
 /** Longest side of a captured figure. */
 const MAX_FIGURE_SIDE = 1280;
+/** A link waits this long, so a double-click can still select the word inside it. */
+const LINK_DELAY_MS = 300;
 
 interface PlacedNote {
   entry: WordEntry;
@@ -341,6 +344,7 @@ interface PdfPageProps {
   onSetSeen: (key: string, seen: number) => void;
   /** Present only while the user is picking a figure. */
   onFigureCaptured?: (imageDataUrl: string, pageNumber: number) => void;
+  onFollowLink: (link: PageLink, fromPage: number) => void;
 }
 
 export const PdfPage: React.FC<PdfPageProps> = React.memo(
@@ -355,6 +359,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
     onSeen,
     onSetSeen,
     onFigureCaptured,
+    onFollowLink,
   }) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -494,7 +499,55 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
       };
     }, [pdfDoc, pageNumber, renderViewportScale, isActiveRegion]);
 
-    const handleMouseDown = () => {
+    const [links, setLinks] = useState<PageLink[]>([]);
+    const followTimerRef = useRef<number | undefined>(undefined);
+    const pressedAtRef = useRef({ x: 0, y: 0 });
+    useEffect(() => {
+      if (!isActiveRegion) return;
+      let cancelled = false;
+      pdfDoc
+        .getPage(pageNumber)
+        .then(readLinks)
+        .then(
+          (found) => {
+            if (!cancelled) setLinks(found);
+          },
+          (err) => console.error(`Failed to read links on page ${pageNumber}`, err)
+        );
+      return () => {
+        cancelled = true;
+        window.clearTimeout(followTimerRef.current);
+        setLinks([]);
+      };
+    }, [pdfDoc, pageNumber, isActiveRegion]);
+
+    // The link areas let the mouse through to the text, so clicks are matched by position.
+    const linkUnder = (e: React.MouseEvent) => {
+      if ((e.target as Element).closest(".hashiya-note, .figure-select, .pdf-link")) return undefined;
+      const box = e.currentTarget.getBoundingClientRect();
+      return linkAt(links, (e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+    };
+
+    const handleClick = (e: React.MouseEvent) => {
+      const link = linkUnder(e);
+      // A drag is for selecting text, not a click on the link.
+      const moved = Math.hypot(e.clientX - pressedAtRef.current.x, e.clientY - pressedAtRef.current.y);
+      if (!link || moved > 4 || e.detail > 1 || !window.getSelection()?.isCollapsed) return;
+      followTimerRef.current = window.setTimeout(
+        () => onFollowLink(link, pageNumber),
+        LINK_DELAY_MS
+      );
+    };
+
+    const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+      const link = e.buttons ? undefined : linkUnder(e);
+      e.currentTarget.classList.toggle("on-link", Boolean(link));
+      e.currentTarget.title = link?.url ?? "";
+    };
+
+    const handleMouseDown = (e: React.MouseEvent) => {
+      pressedAtRef.current = { x: e.clientX, y: e.clientY };
+      window.clearTimeout(followTimerRef.current);
       const el = textLayerRef.current;
       if (!el) return;
       el.classList.add("selecting");
@@ -527,9 +580,27 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
         }
         onMouseDown={handleMouseDown}
         onMouseUp={handleMouseUp}
+        onClick={handleClick}
+        onMouseMove={handleMouseMove}
       >
         <canvas ref={canvasRef} className="pdf-canvas" />
         <div ref={textLayerRef} className="textLayer" />
+        {links.map((link, i) => (
+          // For keyboard users; the mouse is handled by the page above.
+          <button
+            key={i}
+            type="button"
+            className="pdf-link"
+            aria-label={link.url ?? "Go to the linked place in this book"}
+            style={{
+              left: `${link.left * 100}%`,
+              top: `${link.top * 100}%`,
+              width: `${link.width * 100}%`,
+              height: `${link.height * 100}%`,
+            }}
+            onClick={() => onFollowLink(link, pageNumber)}
+          />
+        ))}
         {entries.length > 0 && (
           <HashiyaNotes
             pageRef={containerRef}
