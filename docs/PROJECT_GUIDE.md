@@ -57,8 +57,8 @@ Read these files in this order and you will understand most of the app.
 
 | Idea | What it means here | Why |
 | --- | --- | --- |
-| **The book comes first** | Dark, quiet frame around a bright page. Panels open only when asked. Focus mode (`F`) hides the rest. | A reader looks at the page for hours. The interface must not compete with it. |
-| **One accent colour** | A warm peach (`--color-accent`) marks what is active or important. | If everything is colourful, nothing stands out. |
+| **The book comes first** | Quiet frame, dark or light, around a bright page. Panels open only when asked. Focus mode (`F`) hides the rest. | A reader looks at the page for hours. The interface must not compete with it. |
+| **One accent colour** | One warm colour (`--color-accent`: peach in dark mode, brick red in light mode) marks what is active or important. | If everything is colourful, nothing stands out. |
 | **Show little, offer more** | The popup shows translation and meaning. Dictionary, Wikipedia and settings are folded. | You should not read a whole page to understand one word. |
 | **Mouse and keyboard** | `Ctrl+K`, `F`, `S`, `P`, `A`, `Space`, `Esc`. | Readers do not want to leave the text to hunt for buttons. |
 | **Forgive mistakes** | Delete shows **Undo** instead of "Are you sure?". | A question on every delete is annoying. Undo is only needed when you were wrong. |
@@ -70,6 +70,12 @@ in a Tailwind `@theme` block (`--color-surface`, `--color-accent`, `--radius-xl`
 utility classes (`bg-surface`, `text-accent`, `rounded-xl`), and components use those, not the colour
 code. Change one line and the whole app changes. Class strings that several components share
 (buttons, inputs, panels, dialogs) are in `src/components/ui.ts`.
+
+**Dark and light mode** use the same classes. Light mode only gives the variables other values, in one
+`@media (prefers-color-scheme: light)` block below the dark ones. The sun/moon button in the toolbar asks the main
+process to change Electron's `nativeTheme`; the page, the window buttons and the system dialogs then all follow.
+The choice is kept in `theme.txt` and read before the window opens, so the app never flashes in the wrong colours.
+Never write a colour code in a component: it would be right in only one of the two modes.
 
 ### The title bar
 
@@ -108,7 +114,7 @@ The styles used to live in long CSS files. Now each component carries its own, a
 
 ```
 +-----------------------------------------------------------+
-| Toolbar: library, contents, title, search, AI, vocabulary |
+| Toolbar: library, contents, title, search, AI, vocabulary, theme |
 | Chapter progress bar                                      |
 +----------+------------------------------+-----------------+
 | Outline  |   PdfViewer -> PdfPage ...   | Ask AI  or      |

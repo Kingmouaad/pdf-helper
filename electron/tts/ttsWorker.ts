@@ -1,4 +1,8 @@
+import * as os from "node:os";
 import { KokoroService } from "./kokoroService";
+
+// The model uses every core while it loads and speaks. Below normal, the window always goes first.
+os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL);
 
 /**
  * Entry point of the voice process. Kokoro's inference is synchronous native code:

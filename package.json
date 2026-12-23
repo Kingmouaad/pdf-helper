@@ -25,6 +25,13 @@
       "dist-electron/**",
       "package.json",
       "!node_modules/onnxruntime-node/bin/napi-v*/{darwin,linux}/**",
+      "!node_modules/onnxruntime-node/bin/napi-v*/win32/arm64/**",
+      "!node_modules/@huggingface/transformers/{src,types}/**",
+      "!node_modules/@huggingface/transformers/dist/{transformers.js,transformers.min.js,transformers.web*,transformers.node.min*,transformers.node.mjs,*.wasm}",
+      "!node_modules/kokoro-js/dist/{kokoro.js,kokoro.web.js}",
+      "!node_modules/kokoro-js/voices/[!ab]*",
+      "!node_modules/phonemizer/dist/phonemizer.js",
+      "!**/*.map",
       "!node_modules/@huggingface/transformers/.cache/**",
       "!node_modules/onnxruntime-web/**",
       "!node_modules/@napi-rs/**",
@@ -35,8 +42,21 @@
       "node_modules/sharp/**",
       "node_modules/@img/**"
     ],
+    "electronLanguages": [
+      "en-US",
+      "fr",
+      "ar"
+    ],
+    "disableAsarIntegrity": true,
+    "extraResources": [
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "signAndEditExecutable": false
     },
     "nsis": {
       "oneClick": false,

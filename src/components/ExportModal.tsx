@@ -262,7 +262,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           )}
 
           {result?.filePath && (
-            <div className="rounded-lg border border-[rgba(34,197,94,0.4)] bg-[rgba(22,163,74,0.15)] px-3 py-2.5 text-[12.5px] [word-break:break-word] text-[#bbf7d0]" style={{ marginTop: "12px" }}>
+            <div className="rounded-lg border border-[rgba(34,197,94,0.4)] bg-[rgba(22,163,74,0.15)] px-3 py-2.5 text-[12.5px] [word-break:break-word] text-ok" style={{ marginTop: "12px" }}>
               Exported {result.exportedCount} words to{" "}
               <code>{result.filePath}</code>
             </div>

@@ -302,7 +302,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                             {p.type === "lm-studio-v1" ? "/api/v1" : "OpenAI /v1"}
                           </span>
                           {isActive && (
-                            <span className={`${PILL} bg-accent/22 text-[#a9c8ff]`}>Active</span>
+                            <span className={`${PILL} bg-accent/22 text-ink`}>Active</span>
                           )}
                           {p.hasApiKey && (
                             <span className={PILL_MUTED}>Key stored</span>
@@ -314,7 +314,7 @@ export const AISettingsModal: React.FC<AISettingsModalProps> = ({
                           <span>{p.baseUrl}</span>
                         </div>
                         {testState && !testState.loading && (
-                          <div className={`mt-1 text-xs ${testState.ok ? "text-[#6ee7b7]" : "text-[#fca5a5]"}`}>
+                          <div className={`mt-1 text-xs ${testState.ok ? "text-ok" : "text-danger-ink"}`}>
                             {testState.ok
                               ? "Connection successful ✓"
                               : `Failed: ${testState.error}`}

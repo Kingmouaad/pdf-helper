@@ -70,7 +70,7 @@ export const VoicePicker: React.FC<VoicePickerProps> = ({
       {status === "error" && (
         <button
           type="button"
-          className="cursor-pointer whitespace-nowrap text-[#fca5a5] hover:underline"
+          className="cursor-pointer whitespace-nowrap text-danger-ink hover:underline"
           title={error ?? "Voice model failed to load — click to retry"}
           onClick={(e) => {
             e.preventDefault();

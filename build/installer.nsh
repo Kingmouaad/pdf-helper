@@ -30,6 +30,24 @@ SetFont "Segoe UI" 9
   !endif
 !macroend
 
+# The .exe is left exactly as Electron ships it, because antivirus programs hold back a changed one for up to a
+# minute. So our icon is a file next to it, and the shortcuts and the Windows app list point to that.
+!macro iconOnShortcut LINK
+  ${If} ${FileExists} "${LINK}"
+    CreateShortCut "${LINK}" "$appExe" "" "$INSTDIR\resources\icon.ico" 0 "" "" "${APP_DESCRIPTION}"
+    ClearErrors
+    WinShell::SetLnkAUMI "${LINK}" "${APP_ID}"
+  ${EndIf}
+!macroend
+
+!macro customInstall
+  !insertmacro iconOnShortcut "$newStartMenuLink"
+  !insertmacro iconOnShortcut "$newDesktopLink"
+  !insertmacro iconOnShortcut "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
+  WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayIcon" "$INSTDIR\resources\icon.ico"
+  System::Call 'Shell32::SHChangeNotify(i 0x8000000, i 0, i 0, i 0)' # show the icons now
+!macroend
+
 !ifndef BUILD_UNINSTALLER
   !define MUI_CUSTOMFUNCTION_GUIINIT themeWindow
 

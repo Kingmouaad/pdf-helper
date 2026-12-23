@@ -625,7 +625,7 @@ export const PdfPage: React.FC<PdfPageProps> = React.memo(
       <div
         ref={containerRef}
         data-page-number={pageNumber}
-        className="relative shrink-0 overflow-hidden [content-visibility:auto] bg-(--paper) shadow-[0_6px_24px_rgba(0,0,0,0.45)] data-on-link:cursor-pointer"
+        className="relative shrink-0 overflow-hidden [content-visibility:auto] bg-(--paper) shadow-[0_6px_24px_var(--color-shade)] data-on-link:cursor-pointer"
         style={
           {
             width: `${cssWidth}px`,

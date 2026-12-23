@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from "electron";
+import { readFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import type {
@@ -12,6 +13,7 @@ import type {
   ReviewEvent,
   SaveProviderInput,
   SavedWord,
+  Theme,
   WordFilter,
 } from "../src/shared/types";
 import { ProviderRegistry } from "./ai/providerRegistry";
@@ -21,12 +23,35 @@ import { WikipediaTranslatorProvider } from "./dictionary/wikipediaProvider";
 import { PdfExporter } from "./export/exporter";
 import { ReadingStateStore } from "./stateStore";
 import { TtsClient } from "./tts/ttsClient";
-import { startAutoUpdate } from "./updater";
 import { SqliteWordRepository } from "./vocab/sqliteWordRepository";
 
+/** Colours Windows draws for us: behind the page before it is painted, and on the window buttons. */
+const THEMES = {
+  dark: { background: "#0e0f11", symbol: "#ece9e2", slimSymbol: "#a9a79f" },
+  light: { background: "#f7f3ea", symbol: "#2a241b", slimSymbol: "#6b6354" },
+};
+let theme: Theme = "dark";
+let slimTitleBar = false;
+
 /** The window buttons sit inside the app's own toolbar (52px), or a slim bar in focus mode. */
-const TITLE_BAR = { color: "#00000000", symbolColor: "#ece9e2", height: 52 };
-const SLIM_TITLE_BAR = { ...TITLE_BAR, symbolColor: "#a9a79f", height: 30 };
+function titleBar() {
+  const { symbol, slimSymbol } = THEMES[theme];
+  return slimTitleBar
+    ? { color: "#00000000", symbolColor: slimSymbol, height: 30 }
+    : { color: "#00000000", symbolColor: symbol, height: 52 };
+}
+
+const themeFile = () => path.join(app.getPath("userData"), "theme.txt");
+
+/** Read before the window opens, so the app never flashes in the wrong colours. */
+function loadTheme(): void {
+  try {
+    if (readFileSync(themeFile(), "utf8") === "light") theme = "light";
+  } catch {
+    // No choice saved yet: dark.
+  }
+  nativeTheme.themeSource = theme; // the page and the system dialogs follow it
+}
 
 let mainWindow: BrowserWindow | null = null;
 let stateStore: ReadingStateStore;
@@ -100,11 +125,14 @@ function createWindow(): void {
     minWidth: 860,
     minHeight: 620,
     title: "PDF Vocabulary Reader",
-    backgroundColor: "#0e0f11",
+    show: false,
+    backgroundColor: THEMES[theme].background,
     titleBarStyle: "hidden",
-    titleBarOverlay: TITLE_BAR,
-    // The packaged app takes its icon from the .exe.
-    icon: app.isPackaged ? undefined : path.join(__dirname, "../../build/icon.png"),
+    titleBarOverlay: titleBar(),
+    // The .exe keeps Electron's own icon (see "signAndEditExecutable" in docs/DESKTOP_APPS.md).
+    icon: app.isPackaged
+      ? path.join(process.resourcesPath, "icon.ico")
+      : path.join(__dirname, "../../build/icon.png"),
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
@@ -112,6 +140,8 @@ function createWindow(): void {
       sandbox: true,
     },
   });
+  // Shown with the start screen already painted, not as an empty frame.
+  mainWindow.once("ready-to-show", () => mainWindow?.show());
   // Hidden, not removed: the menu still provides Ctrl+O and the other shortcuts.
   mainWindow.setMenuBarVisibility(false);
   // Links from a PDF or an AI answer open in the system browser, never inside the app.
@@ -134,8 +164,17 @@ function createWindow(): void {
 
 function registerIpcHandlers(): void {
   ipcMain.handle("window:slim-title-bar", (_event, slim: boolean) => {
+    slimTitleBar = slim === true;
     if (process.platform === "darwin") return; // its buttons don't change size
-    mainWindow?.setTitleBarOverlay(slim === true ? SLIM_TITLE_BAR : TITLE_BAR);
+    mainWindow?.setTitleBarOverlay(titleBar());
+  });
+
+  ipcMain.handle("window:set-theme", async (_event, next: Theme) => {
+    theme = next === "light" ? "light" : "dark";
+    nativeTheme.themeSource = theme;
+    mainWindow?.setBackgroundColor(THEMES[theme].background);
+    if (process.platform !== "darwin") mainWindow?.setTitleBarOverlay(titleBar());
+    await fs.writeFile(themeFile(), theme, "utf8");
   });
 
   /* ---- Milestone 1: PDF & Reading State ---- */
@@ -427,7 +466,20 @@ function registerIpcHandlers(): void {
   );
 }
 
+// Windows groups the window with the installed shortcut, and shows that shortcut's name and icon.
+app.setAppUserModelId("com.pdfvocabreader.app");
+
+// A second start (an impatient double click) brings the open window to the front.
+const isFirst = app.requestSingleInstanceLock();
+if (!isFirst) app.quit();
+app.on("second-instance", () => {
+  if (mainWindow?.isMinimized()) mainWindow.restore();
+  mainWindow?.focus();
+});
+
 void app.whenReady().then(() => {
+  if (!isFirst) return;
+  loadTheme();
   const userDataDir = app.getPath("userData");
   stateStore = new ReadingStateStore(userDataDir);
   dictionaryProvider = new FreeDictionaryProvider();
@@ -445,7 +497,10 @@ void app.whenReady().then(() => {
   registerIpcHandlers();
   buildAppMenu();
   createWindow();
-  startAutoUpdate(() => mainWindow);
+  // Loading the updater takes ~250 ms, so it waits until the reader is at work.
+  setTimeout(() => {
+    void import("./updater").then(({ startAutoUpdate }) => startAutoUpdate(() => mainWindow));
+  }, 15_000);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {

@@ -2,7 +2,7 @@ import { app, dialog, type BrowserWindow } from "electron";
 import { autoUpdater } from "electron-updater";
 
 /**
- * Looks for a newer GitHub release at startup and downloads it in the background.
+ * Looks for a newer GitHub release soon after startup and downloads it in the background.
  * "Later" is safe: the update is then installed when the app is closed.
  */
 export function startAutoUpdate(getWindow: () => BrowserWindow | null): void {
@@ -20,7 +20,7 @@ export function startAutoUpdate(getWindow: () => BrowserWindow | null): void {
       type: "info",
       message: `Version ${version} is ready to install.`,
       detail:
-        "Restart now to use it, or keep reading and it will be installed when you close the app. Your books and words do not change.",
+        "Restart now: the app closes, and opens again by itself in about half a minute. Or keep reading, and it will be installed when you close the app. Your books and words do not change.",
       buttons: ["Restart now", "Later"],
       defaultId: 0,
       cancelId: 1,

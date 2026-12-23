@@ -1,5 +1,5 @@
 import React from "react";
-import type { ProviderSummary } from "../shared/types";
+import type { ProviderSummary, Theme } from "../shared/types";
 import type { ChapterSpan } from "../pdf/viewerUtils";
 import brand from "../assets/brand.svg";
 import { Icon } from "./Icon";
@@ -23,12 +23,14 @@ interface ToolbarProps {
   rightPanel: "none" | "ask-ai" | "vocab";
   activeProvider: ProviderSummary | null;
   wordCount: number;
+  theme: Theme;
   onOpenPdf: () => void;
   onCloseBook: () => void;
   onOpenPalette: () => void;
   onToggleOutline: () => void;
   onToggleRightPanel: (panel: "ask-ai" | "vocab") => void;
   onOpenAISettings: () => void;
+  onToggleTheme: () => void;
 }
 
 export const Toolbar: React.FC<ToolbarProps> = ({
@@ -42,12 +44,14 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   rightPanel,
   activeProvider,
   wordCount,
+  theme,
   onOpenPdf,
   onCloseBook,
   onOpenPalette,
   onToggleOutline,
   onToggleRightPanel,
   onOpenAISettings,
+  onToggleTheme,
 }) => (
   <>
     <header className={`relative flex h-[52px] items-center justify-between gap-3 bg-surface bg-[radial-gradient(340px_90px_at_0_0,var(--color-accent-soft),transparent)] in-data-focus:hidden ${TITLE_BAR}`} data-ui="toolbar">
@@ -158,6 +162,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <Icon name="bookmark" />
           <span className={WIDE_ONLY}>Vocabulary</span>
           <span className="text-accent">{wordCount}</span>
+        </button>
+
+        <button
+          type="button"
+          className={btn("ghost", "bar")}
+          onClick={onToggleTheme}
+          title={theme === "light" ? "Dark mode" : "Light mode"}
+          aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+        >
+          {/* The key makes the new icon turn in when the theme changes. */}
+          <span key={theme} className="animate-turn-in">
+            <Icon name={theme === "light" ? "moon" : "sun"} />
+          </span>
         </button>
       </div>
     </header>

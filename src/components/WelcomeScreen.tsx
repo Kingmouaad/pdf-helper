@@ -24,7 +24,7 @@ interface WelcomeScreenProps {
 
 const COVERS = ["#27483f", "#6b2e22", "#2b3658", "#4a3359", "#5c4318", "#1d4a56"];
 const COVER =
-  "flex h-[236px] flex-col overflow-hidden text-left font-serif leading-[1.25] wrap-anywhere text-ink";
+  "flex h-[236px] flex-col overflow-hidden text-left font-serif leading-[1.25] wrap-anywhere text-paper";
 const COVER_PLAIN = "justify-between rounded-[4px_10px_10px_4px]";
 const COVER_IMAGE = "items-center justify-end";
 /** Grid covers: room for the remove button above, and a small rise on hover. */
@@ -156,7 +156,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                   aria-hidden="true"
                 >
                   <span className="line-clamp-6">{bookTitle(latest)}</span>
-                  <span className="h-0.5 w-10 shrink-0 bg-ink" />
+                  <span className="h-0.5 w-10 shrink-0 bg-paper" />
                 </div>
               )}
               <div className="flex min-w-0 flex-[1_1_240px] flex-col items-start justify-between gap-4">
@@ -256,7 +256,7 @@ export const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
                   </button>
                   <button
                     type="button"
-                    className="absolute top-2 right-2 grid size-[26px] cursor-pointer place-items-center rounded-md bg-black/55 text-ink hover:bg-black/60"
+                    className="absolute top-2 right-2 grid size-[26px] cursor-pointer place-items-center rounded-md bg-black/55 text-paper hover:bg-black/60"
                     onClick={() => onRemoveRecent(doc.filePath)}
                     title="Remove from recent list"
                     aria-label={`Remove ${doc.fileName}`}

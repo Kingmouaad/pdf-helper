@@ -513,12 +513,12 @@ const Panel: React.FC<AskAIPanelProps> = ({
         </div>
       </div>
 
-      <div className="flex flex-col gap-1.5 border-b border-line bg-black/12 px-3.5 py-2">
+      <div className="flex flex-col gap-1.5 border-b border-line bg-app/50 px-3.5 py-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {privacy ? (
             <>
               <span className={`flex-[1_1_200px] text-muted before:mr-2 before:inline-block before:size-2 before:rounded-full before:content-[''] ${
-                  privacy.local ? "before:bg-[#5bc08a]" : "before:bg-info"
+                  privacy.local ? "before:bg-ok" : "before:bg-info"
                 }`}>
                 {privacy.text}
               </span>

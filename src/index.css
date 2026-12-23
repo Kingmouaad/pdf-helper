@@ -21,7 +21,15 @@
   --color-on-accent: #1a0f0a;
   --color-danger: #e25d66;
   --color-info: #93c5fd;
-  /* The review card is paper in every theme. */
+  --color-ok: #6ee7b7;
+  --color-warn: #fcd34d;
+  /* Error text; --color-danger is for borders and fills. */
+  --color-danger-ink: #fca5a5;
+  /* A faint wash over a surface: bg-tint/3, bg-tint/8. */
+  --color-tint: #ffffff;
+  --color-scrollbar: #3a4150;
+  --color-shade: rgba(0, 0, 0, 0.55);
+  /* The review card and the book covers' titles are paper in every theme. */
   --color-paper: #f4ecda;
   --color-paper-ink: #2a241b;
   --color-paper-muted: #6b6354;
@@ -43,13 +51,14 @@
   --text-2xl: 24px;
 
   --radius-xl: 10px;
-  --shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 18px 48px var(--color-shade);
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   --animate-spin: spin 0.7s linear infinite;
   --animate-fade-in: fade-in 0.15s ease;
   --animate-pop-in: pop-in 0.2s var(--ease-out);
   --animate-slide-in: slide-in 0.2s var(--ease-out);
+  --animate-turn-in: turn-in 0.3s var(--ease-out);
   --animate-shimmer: shimmer 1.2s linear infinite;
   --animate-pulse: pulse 1.4s ease-in-out infinite;
 
@@ -75,6 +84,12 @@
       transform: translateX(16px);
     }
   }
+  @keyframes turn-in {
+    from {
+      opacity: 0;
+      transform: rotate(-90deg) scale(0.6);
+    }
+  }
   @keyframes shimmer {
     from {
       background-position: 200% 0;
@@ -93,6 +108,33 @@
 /* Not in a layer: pdf_viewer.css sets "light dark" outside any layer, which would win. */
 :root {
   color-scheme: dark;
+}
+
+/* The light theme. The button in the toolbar sets Electron's nativeTheme, and this query follows it. */
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --color-app: #f7f3ea;
+    --color-surface: #fffdf8;
+    --color-surface-hover: #efe8d9;
+    --color-viewer: #e6dfd0;
+    --color-line: #ddd4c2;
+    --color-line-strong: #c4b8a0;
+    --color-ink: #2a241b;
+    --color-muted: #6b6354;
+    --color-accent: #963720;
+    --color-accent-hover: #7a2a17;
+    --color-accent-soft: rgba(217, 115, 74, 0.16);
+    --color-on-accent: #fff8ef;
+    --color-danger: #b3303a;
+    --color-info: #1d4ed8;
+    --color-ok: #17694a;
+    --color-warn: #7a4f00;
+    --color-danger-ink: #9f2a33;
+    --color-tint: #2a241b;
+    --color-scrollbar: #b9ad95;
+    --color-shade: rgba(70, 50, 25, 0.28);
+  }
 }
 
 @layer base {
@@ -135,7 +177,7 @@
 
   * {
     scrollbar-width: thin;
-    scrollbar-color: #3a4150 transparent;
+    scrollbar-color: var(--color-scrollbar) transparent;
   }
 
   /* The toolbar moves the window. Whatever can be clicked, or lies over it, must not. */

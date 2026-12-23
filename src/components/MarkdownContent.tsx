@@ -161,7 +161,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       nodes.push(<em key={key}>{match[3]}</em>);
     } else if (match[4] !== undefined) {
       nodes.push(
-        <code key={key} className="rounded-sm bg-white/8 px-1 py-px font-mono text-[0.92em]">
+        <code key={key} className="rounded-sm bg-tint/8 px-1 py-px font-mono text-[0.92em]">
           {match[4]}
         </code>
       );
@@ -234,7 +234,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
             );
           case "code":
             return (
-              <pre key={key} className="overflow-x-auto rounded-md border border-line bg-black/35 px-2.5 py-2 text-xs leading-[1.4]">
+              <pre key={key} className="overflow-x-auto rounded-md border border-line bg-app px-2.5 py-2 text-xs leading-[1.4]">
                 <code>{block.text}</code>
               </pre>
             );
@@ -272,7 +272,7 @@ export const MarkdownContent: React.FC<MarkdownContentProps> = ({
             );
           case "quote":
             return (
-              <blockquote key={key} dir="auto" className="rounded-[0_6px_6px_0] border-l-2 border-accent bg-white/3 px-2.5 py-1.5 text-muted">
+              <blockquote key={key} dir="auto" className="rounded-[0_6px_6px_0] border-l-2 border-accent bg-tint/3 px-2.5 py-1.5 text-muted">
                 {renderInline(block.text, key)}
               </blockquote>
             );

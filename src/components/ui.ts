@@ -8,8 +8,8 @@ const SNAP = "[transition:translate_0.08s_ease]";
 
 const TONES = {
   dock: `${FADE} border-transparent text-ink hover:enabled:bg-surface-hover aria-pressed:border-accent aria-pressed:bg-accent-soft`,
-  ghost: `${FADE} border-line bg-white/3 text-ink hover:enabled:bg-surface-hover aria-pressed:border-accent aria-pressed:bg-accent/18`,
-  danger: `${FADE} border-line bg-white/3 text-[#f87171] hover:enabled:bg-surface-hover`,
+  ghost: `${FADE} border-line bg-tint/3 text-ink hover:enabled:bg-surface-hover aria-pressed:border-accent aria-pressed:bg-accent/18`,
+  danger: `${FADE} border-line bg-tint/3 text-danger-ink hover:enabled:bg-surface-hover`,
   primary: `${SNAP} border-transparent bg-accent text-on-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_4px_14px_rgba(232,162,122,0.28)] hover:enabled:bg-accent-hover`,
   success: `${SNAP} border-transparent bg-[#16a34a] text-white`,
 };
@@ -47,8 +47,8 @@ export const answerTone = (ok: boolean | undefined) =>
   ok === undefined
     ? "border-line-strong"
     : ok
-      ? "border-[#3e8563] bg-[#14241c]"
-      : "border-[#b4472e] bg-[#2a1a16]";
+      ? "border-ok/50 bg-ok/10"
+      : "border-danger/70 bg-danger/12";
 
 export const AI_NOTE = "text-xs text-muted";
 
@@ -68,18 +68,18 @@ export const CHECKBOX = "inline-flex cursor-pointer items-center gap-[7px] text-
 
 const PILL_BASE = "inline-flex items-center rounded-full py-0.5 text-2xs";
 export const PILL = `${PILL_BASE} px-[7px] font-medium`;
-export const PILL_MUTED = `${PILL} bg-white/8 text-muted`;
+export const PILL_MUTED = `${PILL} bg-tint/8 text-muted`;
 export const providerBadge = (kind: "local" | "cloud") =>
   `${PILL_BASE} border px-2 font-semibold ${
     kind === "local"
-      ? "border-[#10b981]/35 bg-[#10b981]/16 text-[#6ee7b7]"
+      ? "border-[#10b981]/35 bg-[#10b981]/16 text-ok"
       : "border-[#3b82f6]/35 bg-[#3b82f6]/16 text-info"
   }`;
 export const POS_BADGE =
-  "mr-1.5 inline-block rounded-sm bg-white/8 px-1.5 py-px text-2xs font-semibold text-[#cbd5e1]";
+  "mr-1.5 inline-block rounded-sm bg-tint/8 px-1.5 py-px text-2xs font-semibold text-ink";
 
 export const ERROR_BANNER =
-  "rounded-lg border border-danger/40 bg-danger/14 px-3 py-2.5 text-sm text-[#ffb8bd]";
+  "rounded-lg border border-danger/40 bg-danger/14 px-3 py-2.5 text-sm text-danger-ink";
 
 // Right side panels
 export const PANEL =

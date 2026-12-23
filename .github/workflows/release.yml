@@ -41,6 +41,12 @@ jobs:
       - if: steps.version.outputs.new == 'true'
         run: npx electron-builder --publish never
 
+      # A changed .exe makes antivirus programs hold back the first start for up to a minute (docs/DESKTOP_APPS.md, section 9).
+      - if: steps.version.outputs.new == 'true'
+        run: |
+          node node_modules/electron/install.js # does nothing when Electron is already there
+          cmp node_modules/electron/dist/electron.exe "release/win-unpacked/PDF Vocabulary Reader.exe"
+
       # latest.yml is what installed apps read to find the update.
       - if: steps.version.outputs.new == 'true'
         env:

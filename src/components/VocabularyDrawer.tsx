@@ -361,7 +361,7 @@ export const VocabularyDrawer: React.FC<VocabularyDrawerProps> = ({
 
                     <div className="text-xs leading-[1.4] text-muted">“{w.contextSentence}”</div>
 
-                    <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-white/6 pt-1.5">
+                    <div className="mt-0.5 flex items-center justify-between gap-2 border-t border-line pt-1.5">
                       <span className={MUTED_TINY} title={w.documentTitle}>
                         {w.documentTitle} · p. {w.pageNumber}
                       </span>

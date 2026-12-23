@@ -494,7 +494,7 @@ export const SelectionPopup: React.FC<SelectionPopupProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2">
               {aiResult.fromCache && <span className={PILL_MUTED}>cached</span>}
               {aiResult.fallbackUsed && (
-                <span className={`${PILL} bg-[rgba(245,158,11,0.2)] text-[#fcd34d]`}>
+                <span className={`${PILL} bg-[rgba(245,158,11,0.2)] text-warn`}>
                   fallback: {aiResult.providerLabel}
                 </span>
               )}

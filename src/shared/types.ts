@@ -362,9 +362,12 @@ export interface SaveProviderInput {
   apiKey?: string; // empty string clears; undefined keeps existing when editing
 }
 
+export type Theme = "dark" | "light";
+
 export interface PdfReaderAPI {
   /** Smaller window buttons, for focus mode. */
   setSlimTitleBar: (slim: boolean) => Promise<void>;
+  setTheme: (theme: Theme) => Promise<void>;
   // Milestone 1: PDF & reading state
   openPdfDialog: () => Promise<OpenedPdf | null>;
   openPdfPath: (filePath: string) => Promise<OpenedPdf | null>;

@@ -7,6 +7,7 @@ import type {
   ReadingState,
   SavedWord,
   SelectionContext,
+  Theme,
   ZoomMode,
 } from "./shared/types";
 import { loadPdf } from "./pdf/pdfWorker";
@@ -112,6 +113,9 @@ export const App: React.FC = () => {
 
   // In a narrow window a side panel takes the place of the contents list, which comes back after it.
   const narrow = useMediaQuery("(max-width: 1200px)");
+  const theme: Theme = useMediaQuery("(prefers-color-scheme: light)") ? "light" : "dark";
+  const toggleTheme = () =>
+    void window.pdfReaderAPI.setTheme(theme === "light" ? "dark" : "light");
   const outlineShown = outlineOpen && !(narrow && rightPanel !== "none");
   const toggleOutline = () => {
     setOutlineOpen(!outlineShown);
@@ -195,7 +199,6 @@ export const App: React.FC = () => {
 
         const firstPage = await pdfDoc.getPage(1);
         const firstViewport = firstPage.getViewport({ scale: 1 });
-        const outline = await resolveOutline(pdfDoc);
 
         const saved = opened.savedState;
         const restoredPage = overrideStartPage
@@ -231,7 +234,7 @@ export const App: React.FC = () => {
             heightPoints: firstViewport.height,
           },
           initialPage: restoredPage,
-          outline,
+          outline: [],
         };
 
         activeDocRef.current = nextDoc;
@@ -240,6 +243,12 @@ export const App: React.FC = () => {
         zoomScaleRef.current = restoredZoomScale;
 
         setActiveDoc(nextDoc);
+        // The contents list of a long book takes a while: it joins the page when it is ready.
+        resolveOutline(pdfDoc).then(
+          (outline) =>
+            setActiveDoc((doc) => (doc?.docKey === nextDoc.docKey ? { ...doc, outline } : doc)),
+          (err) => console.warn("Could not read the table of contents:", err)
+        );
         await persistCurrentState();
       } catch (err) {
         const message =
@@ -296,9 +305,22 @@ export const App: React.FC = () => {
   // The voice model takes ~300 MB: warm it only for a reader who hears every word, once a book is open.
   useEffect(() => {
     if (!activeDoc || !autoSoundOn() || getTtsStatus().status !== "idle") return;
-    const handle = window.requestIdleCallback(prefetchKokoroModel);
-    return () => window.cancelIdleCallback(handle);
+    // Not in the first seconds, when the pages are being drawn. A word clicked earlier loads it at once.
+    const handle = window.setTimeout(prefetchKokoroModel, 4000);
+    return () => window.clearTimeout(handle);
   }, [activeDoc]);
+
+  // The start screen from index.html leaves once the library or the last book is ready, and its
+  // opening movement (0.6 s, over the loading) is complete. With reduced motion there is none to wait for.
+  useEffect(() => {
+    const splash = document.getElementById("splash");
+    if (isLoading || !splash) return;
+    const opening = splash.querySelector(".mark")?.getAnimations() ?? [];
+    void Promise.allSettled(opening.map((a) => a.finished)).then(() => {
+      splash.classList.add("done");
+      window.setTimeout(() => splash.remove(), 300); // after its fade
+    });
+  }, [isLoading]);
 
   const slimTitleBar = focusMode && activeDoc !== null;
   useEffect(() => {
@@ -568,6 +590,7 @@ export const App: React.FC = () => {
       : []),
     { label: "Toggle vocabulary", run: () => handleToggleRightPanel("vocab") },
     ...PAGE_THEMES.map((t) => ({ label: `Page theme: ${t}`, run: () => setPageTheme(t) })),
+    { label: theme === "light" ? "Dark mode" : "Light mode", run: toggleTheme },
     { label: "AI settings", run: () => setSettingsOpen(true) },
     { label: "Open PDF", hint: "Ctrl+O", run: () => void handleOpenDialog() },
   ];
@@ -607,12 +630,22 @@ export const App: React.FC = () => {
         onToggleOutline={toggleOutline}
         onToggleRightPanel={handleToggleRightPanel}
         onOpenAISettings={() => setSettingsOpen(true)}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
 
       {isLoading ? (
-        <div className="flex flex-auto items-center justify-center text-[15px] text-muted" role="status">
-          <span className="mr-2.5 size-[18px] animate-spin rounded-full border-2 border-line-strong border-t-accent" aria-hidden="true" />
-          Loading PDF…
+        <div className="flex min-h-0 flex-auto flex-col items-center gap-6 overflow-hidden bg-viewer pt-8 text-[15px] text-muted" role="status">
+          Opening your book…
+          <div className="flex w-[min(720px,80%)] flex-auto animate-pop-in flex-col gap-5 rounded-t-md bg-(--paper) p-14 shadow-pop" aria-hidden="true">
+            {["45%", "100%", "94%", "97%", "88%", "100%", "62%"].map((width, i) => (
+              <div
+                key={i}
+                className="h-3.5 animate-shimmer rounded-full bg-[linear-gradient(90deg,rgba(128,118,100,0.18),rgba(128,118,100,0.38),rgba(128,118,100,0.18))] bg-size-[200%_100%] first:mb-4 first:h-6"
+                style={{ width }}
+              />
+            ))}
+          </div>
         </div>
       ) : (
         <div className="flex min-h-0 flex-auto overflow-hidden">
@@ -791,7 +824,7 @@ export const App: React.FC = () => {
       )}
 
       {isDraggingFile && (
-        <div className="pointer-events-none absolute inset-0 z-100 flex items-center justify-center bg-[rgba(15,17,21,0.78)]">
+        <div className="pointer-events-none absolute inset-0 z-100 flex items-center justify-center bg-app/80">
           <div className="rounded-[12px] border-2 border-dashed border-accent bg-surface px-11 py-7 text-[18px] font-semibold">Drop PDF to open</div>
         </div>
       )}

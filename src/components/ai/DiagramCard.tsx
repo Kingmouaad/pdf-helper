@@ -19,7 +19,7 @@ const PartText: React.FC<{ item: DiagramItem; ok?: boolean }> = ({ item, ok }) =
   <>
     <span className="block font-medium">
       {ok !== undefined && (
-        <span role="img" aria-label={ok ? "Success:" : "Failure:"} className={ok ? "text-[#5bc08a]" : "text-danger"}>
+        <span role="img" aria-label={ok ? "Success:" : "Failure:"} className={ok ? "text-ok" : "text-danger"}>
           {ok ? "✓ " : "✗ "}
         </span>
       )}

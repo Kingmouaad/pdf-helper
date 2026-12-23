@@ -95,7 +95,12 @@ Follow it in `electron/main.ts`, starting near the end of the file:
 6. `createWindow()` opens a `BrowserWindow`. The preload script runs, then the page loads:
    - in development from `http://localhost:5173` (Vite),
    - in the real app from the file `dist/index.html`.
-7. `startAutoUpdate(...)` looks for a new version (section 10).
+7. The window stays hidden until the page has painted its first picture (`ready-to-show`), so you never see an empty frame.
+   That first picture is the **start screen**: plain HTML and CSS inside `index.html`, ready before React is.
+   `src/App.tsx` fades it out when your library or last book is ready.
+8. 15 seconds later, `startAutoUpdate(...)` looks for a new version (section 10). Work that can wait should not slow the start.
+
+If you start the app twice, the second one only brings the first window to the front (`requestSingleInstanceLock`).
 
 And the end of its life:
 
@@ -229,6 +234,14 @@ TypeScript + React ──(tsc, vite)──► dist/  and  dist-electron/
 - **NSIS** makes the installer: it copies the files, creates the shortcuts and adds an uninstaller. Its colours and pages are in
   `build/installer.nsh`, its picture is `build/installerSidebar.bmp`.
 
+**Why the `.exe` is not changed.** Normally electron-builder writes the app's name and icon into Electron's `.exe`. That makes
+a file no antivirus has ever seen, in every release. On a PC with Avast, the first start then waited about **45 seconds**
+before any of our code ran, and every later start took about 4 seconds instead of 0.6. Electron's own `.exe` is known, so
+it is not held back. This is why `package.json` has `"signAndEditExecutable": false` and `"disableAsarIntegrity": true`,
+and why `release.yml` checks that the file is still the original. The price: Task Manager shows the name "Electron". Our
+icon is the file `resources/icon.ico`; the window and the shortcuts use it (`electron/main.ts`, `build/installer.nsh`).
+With a code signing certificate this can be changed back.
+
 **Code signing.** A certificate proves who made a program. Our installer has none, so Windows SmartScreen may warn. A
 certificate costs money, so this is a later step.
 
@@ -258,7 +271,7 @@ A release has three files:
 
 Then the installed app updates itself (`electron/updater.ts`):
 
-1. At startup it reads `latest.yml` from GitHub.
+1. Soon after startup it reads `latest.yml` from GitHub.
 2. If that version is higher than its own, it downloads the installer in the background.
 3. It compares the checksum, to be sure the file is complete and correct.
 4. It asks: **Restart now** or **Later**. With "Later", it installs when you close the app.

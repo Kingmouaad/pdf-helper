@@ -24,7 +24,7 @@ The app updates itself: it downloads new versions in the background and offers t
 
 | Area | What it does |
 | --- | --- |
-| **Reader** | Smooth continuous scrolling, fit-width or custom zoom (50-300%), table of contents, page jump, clickable links, drag & drop, page themes (white, sepia, night), focus mode and a progress bar split by chapter. |
+| **Reader** | Smooth continuous scrolling, fit-width or custom zoom (50-300%), table of contents, page jump, clickable links, drag & drop, page themes (white, sepia, night), focus mode and a progress bar split by chapter. The app itself has a dark and a light mode. |
 | **Library** | Your recent books with their first page as the cover, *Continue reading*, a short review of your saved words, and an AI chat that knows the names, chapters and first pages of all your books. |
 | **Memory** | Remembers the last page, zoom mode and zoom level of every book (20 most recent) and reopens your last book on launch. |
 | **Select to learn** | Select a word or phrase to open a popup with the lemma (`propagating` -> `propagate`), IPA, dictionary meanings, the containing sentence, and a Wikipedia-based translation. |
@@ -196,6 +196,9 @@ Measured on this repository; reproduce with `npm run build` and compare chunk si
 
 | Change | Effect |
 | --- | --- |
+| Electron's `.exe` shipped unchanged | On a PC with Avast, first start after an install **~48 s -> ~1 s**, later starts **~4.1 s -> ~0.6 s** until the interface is there. Why: [docs/DESKTOP_APPS.md](docs/DESKTOP_APPS.md#9-from-code-to-an-installer). |
+| Unused files left out of the package | Installed size **527 -> 384 MB**: Windows-on-ARM libraries, browser builds of the voice engine, voices for other languages. |
+| Update check, voice model and table of contents load after the first page | They no longer compete with opening the book. |
 | Lemmatizer lexicon moved to a lazy chunk | Entry bundle **2,401 KB -> 722 KB**. Removes ~145 ms of main-thread time and ~20 MB heap from startup; loaded when idle or on first selection. |
 | Active page found by binary search | Scroll tracking needs ~log2(n) layout reads per frame instead of one per page plus a sort; covered by a test against the full scan. |
 | Canvas re-render debounced (140 ms) and capped at 4096x4096 | Window resize or rapid zoom no longer re-rasterizes every visible page on every tick; high zoom on HiDPI screens can't exhaust GPU memory. |
