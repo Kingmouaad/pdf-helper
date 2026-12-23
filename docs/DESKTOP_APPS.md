@@ -226,7 +226,8 @@ TypeScript + React ──(tsc, vite)──► dist/  and  dist-electron/
 - **asar** is one file, `resources/app.asar`, that holds our code. It works like a zip and is read-only.
 - **Native modules** contain compiled code (`.node` and `.dll` files). Windows cannot load a DLL from inside an asar,
   so the voice engine is listed in `asarUnpack` and stays outside.
-- **NSIS** makes the installer: it copies the files, creates the shortcuts and adds an uninstaller.
+- **NSIS** makes the installer: it copies the files, creates the shortcuts and adds an uninstaller. Its colours and pages are in
+  `build/installer.nsh`, its picture is `build/installerSidebar.bmp`.
 
 **Code signing.** A certificate proves who made a program. Our installer has none, so Windows SmartScreen may warn. A
 certificate costs money, so this is a later step.

@@ -40,7 +40,6 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
       "artifactName": "PDF-Vocabulary-Reader-Setup.${ext}"
     },
     "publish": {
