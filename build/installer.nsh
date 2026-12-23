@@ -22,6 +22,45 @@ SetFont "Segoe UI" 9
 !define BYE_PAGES 0x002D000E
 !define BYE_CLOSE 0x003F002E
 
+# Is the app open? The standard check starts hidden PowerShell commands and kills the app. Antivirus programs distrust
+# that, and killing can lose the reader's last change. Here Windows says if the program file is in use, and the app is
+# asked to close.
+!macro appIsOpen OUT
+  # GENERIC_WRITE, no sharing, OPEN_EXISTING. Error 32: a running program holds the file.
+  System::Call 'kernel32::CreateFile(t "$INSTDIR\${APP_EXECUTABLE_FILENAME}", i 0x40000000, i 0, p 0, i 3, i 0, p 0) p.r0 ?e'
+  Pop ${OUT}
+  System::Call 'kernel32::CloseHandle(p r0)'
+!macroend
+
+!macro customCheckAppRunning
+  !insertmacro appIsOpen $1
+  ${If} $1 == 32
+    ${IfNot} ${isUpdated} # an update starts while the app is closing by itself
+    ${AndIf} ${Cmd} `MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDCANCEL`
+      Quit
+    ${EndIf}
+    ${Do}
+      ${For} $3 1 40 # 10 seconds
+        FindWindow $2 "Chrome_WidgetWin_1" "${PRODUCT_NAME}"
+        ${If} $2 <> 0
+          System::Call 'user32::PostMessage(p r2, i 0x10, p 0, p 0)' # WM_CLOSE
+        ${EndIf}
+        Sleep 250
+        !insertmacro appIsOpen $1
+        ${If} $1 != 32
+          ${ExitFor}
+        ${EndIf}
+      ${Next}
+      ${If} $1 != 32
+        ${ExitDo}
+      ${EndIf}
+      ${IfNot} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY`
+        Quit
+      ${EndIf}
+    ${Loop}
+  ${EndIf}
+!macroend
+
 # The .exe is left exactly as Electron ships it, because antivirus programs hold back a changed one for up to a
 # minute. So our icon is a file next to it, and the shortcuts and the Windows app list point to that.
 !macro iconOnShortcut LINK

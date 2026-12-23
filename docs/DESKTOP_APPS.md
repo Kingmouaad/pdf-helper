@@ -258,6 +258,10 @@ and why `release.yml` checks that the file is still the original. The price: Tas
 icon is the file `resources/icon.ico`; the window and the shortcuts use it (`electron/main.ts`, `build/installer.nsh`).
 With a code signing certificate this can be changed back.
 
+**No hidden commands.** To see if the app is open, the standard installer starts hidden PowerShell commands and then kills
+the app. Viruses do that too, so antivirus programs distrust it. Ours (`customCheckAppRunning` in `build/installer.nsh`)
+asks Windows if the program file is in use, and asks the app to close normally.
+
 **Code signing.** A certificate proves who made a program. Our installer has none, so Windows SmartScreen may warn. A
 certificate costs money, so this is a later step.
 
