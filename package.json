@@ -1,6 +1,6 @@
 {
   "name": "pdf-vocab-reader",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Desktop PDF reader for technical English books with vocabulary building",
   "main": "dist-electron/electron/main.js",
   "scripts": {
