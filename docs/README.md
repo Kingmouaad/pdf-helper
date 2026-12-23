@@ -25,6 +25,7 @@ Contents
 | [FEATURE_IDEAS.md](FEATURE_IDEAS.md) | 26 feature ideas with evidence, a first shortlist and what to avoid. |
 | [ROADMAP.md](ROADMAP.md) | Everything that is not about learning: speed, tabs, library page, packaging. |
 | [PROJECT_GUIDE.md](PROJECT_GUIDE.md) | How the code is organised and why. Read it before you change code. |
+| [DESKTOP_APPS.md](DESKTOP_APPS.md) | How desktop apps work, explained from zero with this app: processes, security, installer, updates. |
 | `screenshots/` | Pictures used by the main README. |
 
 ---

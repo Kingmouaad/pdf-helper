@@ -220,7 +220,7 @@ and interfaces for little value.
 | Repeated logic | "Which provider is active?" is written three times; "retry once on bad JSON" three times | You fix one copy and forget the others. |
 | Two ways to say one thing | Vocabulary changes are announced by a `vocabNonce` prop **and** a `words-changed` window event | You must remember both. |
 | Uneven input checks | AI tool requests are fully validated in `main`; `vocab:save` and `ai:save-provider` trust their input | The trust boundary is only as strong as its weakest call. |
-| Missing safety nets | No UI component tests, no linter, no CI | Problems are found by the user. |
+| Missing safety nets | No UI component tests, no linter | Problems are found by the user. |
 
 ### Real problems found while writing this
 
