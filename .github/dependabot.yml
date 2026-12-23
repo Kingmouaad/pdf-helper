@@ -1,0 +1,15 @@
+# GitHub opens a pull request when a package has a new version. Electron matters most: it contains the browser
+# that opens the PDFs.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

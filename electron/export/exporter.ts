@@ -26,7 +26,8 @@ function escapeHtml(text: string): string {
 }
 
 function escapeCsvCell(value: string): string {
-  const safe = value.replace(/\r?\n/g, " ");
+  // Excel runs a cell that starts with one of these as a formula, and the text can come from any PDF.
+  const safe = value.replace(/\r?\n/g, " ").replace(/^[=+\-@\t\r]/, "'$&");
   if (/[",]/.test(safe)) {
     return `"${safe.replace(/"/g, '""')}"`;
   }

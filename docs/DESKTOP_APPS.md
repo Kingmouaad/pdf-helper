@@ -144,7 +144,7 @@ page elements.
 ## 6. Security
 
 This app shows PDFs and AI answers. Both come from outside, so we act as if they could be hostile. If bad code ever
-runs in the page, it must not get the whole computer. The settings are in `createWindow()`:
+runs in the page, it must not get the whole computer. Most of the settings are in `electron/main.ts`:
 
 | Protection | What it does |
 | --- | --- |
@@ -153,12 +153,24 @@ runs in the page, it must not get the whole computer. The settings are in `creat
 | `sandbox: true` | The operating system also limits the page's process. |
 | `contextBridge` in `preload.ts` | The page gets our list of functions, not all of IPC. |
 | Input checks in `main.ts` | For example, `readPdfFile` only opens files that end in `.pdf`. |
-| Content-Security-Policy in `index.html` | Says which scripts, pictures and connections the page may use. |
+| Content-Security-Policy in `index.html` | Says which scripts, pictures and connections the page may use. A script written inside the page never runs. |
 | `setWindowOpenHandler` | Links open in the normal browser, and only `http`, `https` and `mailto`. |
+| `will-frame-navigate` | The window can never leave our page for a website. |
+| Permission handlers | Camera, microphone, location and USB are always refused. |
+| No developer tools in the installed app | Nobody can be tricked into pasting code there. |
+| SHA-256 of the voice model in `kokoroService.ts` | A changed or damaged download is refused. |
+| `escapeCsvCell` in `exporter.ts` | A word from a PDF cannot run as a formula in Excel. |
 | `safeStorage` in `electron/ai/secretStore.ts` | API keys are encrypted by the operating system. |
 
 A simple rule: **treat the page as a stranger**. Never add a general function such as `readAnyFile(path)` or
 `runCommand(text)` to the bridge.
+
+**Old packages are the biggest risk.** Electron contains a whole browser, and only its newest versions get security
+fixes. Dependabot (`.github/dependabot.yml`) opens a pull request when something is out of date. Run
+`npm audit --omit=dev` before a release: it lists known holes in the packages that users receive.
+
+**No app can be made impossible to attack.** Another program that already runs on the computer with the user's rights
+can change our files too. What we can do is close every door we know, and update quickly.
 
 ## 7. Where the data lives
 

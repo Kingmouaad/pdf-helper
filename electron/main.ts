@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from "electron";
 import { readFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
@@ -108,7 +108,7 @@ function buildAppMenu(): void {
       label: "View",
       submenu: [
         { role: "reload" },
-        { role: "toggleDevTools" },
+        ...(app.isPackaged ? [] : [{ role: "toggleDevTools" } as const]),
         { type: "separator" },
         { role: "togglefullscreen" },
       ],
@@ -138,19 +138,15 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      devTools: !app.isPackaged,
     },
   });
   // Shown with the start screen already painted, not as an empty frame.
   mainWindow.once("ready-to-show", () => mainWindow?.show());
   // Hidden, not removed: the menu still provides Ctrl+O and the other shortcuts.
   mainWindow.setMenuBarVisibility(false);
-  // Links from a PDF or an AI answer open in the system browser, never inside the app.
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
-    return { action: "deny" };
-  });
 
-  const isDev = process.argv.includes("--dev");
+  const isDev = !app.isPackaged && process.argv.includes("--dev");
   if (isDev) {
     void mainWindow.loadURL("http://localhost:5173");
   } else {
@@ -466,6 +462,20 @@ function registerIpcHandlers(): void {
   );
 }
 
+// The rules for every window. A page that isn't ours must never load inside the app: it would get the same access
+// to your files and words as our own page.
+app.on("web-contents-created", (_event, contents) => {
+  // Links from a PDF or an AI answer open in the system browser.
+  contents.setWindowOpenHandler(({ url }) => {
+    if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  contents.on("will-frame-navigate", (event) => {
+    if (event.url !== contents.getURL()) event.preventDefault(); // the same address is a reload
+  });
+  contents.on("will-attach-webview", (event) => event.preventDefault());
+});
+
 // Windows groups the window with the installed shortcut, and shows that shortcut's name and icon.
 app.setAppUserModelId("com.pdfvocabreader.app");
 
@@ -479,6 +489,10 @@ app.on("second-instance", () => {
 
 void app.whenReady().then(() => {
   if (!isFirst) return;
+  // Camera, microphone, location, USB...: the app needs none of them.
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+  session.defaultSession.setDevicePermissionHandler(() => false);
   loadTheme();
   const userDataDir = app.getPath("userData");
   stateStore = new ReadingStateStore(userDataDir);

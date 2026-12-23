@@ -85,4 +85,11 @@ describe("exporter helpers", () => {
     expect(csv.startsWith("\uFEFFWord,Selected,Part of Speech,Translation")).toBe(true);
     expect(csv).toContain("quorum,quorum,noun,نصاب");
   });
+
+  it("never lets a word from a PDF run as an Excel formula", () => {
+    const word = { ...sampleWords[0], word: '=HYPERLINK("http://evil.test")', translation: "-1+cmd" };
+    const csv = buildCsvContent([word], { ...baseOptions, format: "csv" });
+    expect(csv).toContain(`"'=HYPERLINK(""http://evil.test"")"`);
+    expect(csv).toContain(",'-1+cmd");
+  });
 });

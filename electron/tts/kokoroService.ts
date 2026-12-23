@@ -1,4 +1,5 @@
 import type { KokoroTTS } from "kokoro-js";
+import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { Readable } from "node:stream";
@@ -12,40 +13,39 @@ import {
 
 const MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const MODEL_FILE = "model_quantized.onnx";
-const MODEL_URL = `https://huggingface.co/${MODEL_ID}/resolve/main/onnx/${MODEL_FILE}`;
+// One exact version, with its fingerprint: a file that was changed on the server or on the way is refused.
+const MODEL = {
+  url: `https://huggingface.co/${MODEL_ID}/resolve/1939ad2a8e416c0acfeecc08a694d14ef25f2231/onnx/${MODEL_FILE}`,
+  sha256: "fbae9257e1e05ffc727e951ef9b9c98418e6d79f1c9b6b13bd59f5c9028a1478",
+};
 const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
+
+async function sha256(file: string): Promise<string> {
+  const hash = createHash("sha256");
+  await pipeline(fs.createReadStream(file), hash);
+  return hash.digest("hex");
+}
 
 /**
  * Make sure the ~90 MB model is fully on disk before transformers.js sees it.
  * transformers.js writes straight to the final path and treats any existing file as a
  * finished cache hit, so an interrupted download (app closed, network lost) leaves a
  * truncated model that fails to load on every later launch. Here the file only appears
- * under its real name once it is complete and its size matches the server's.
+ * under its real name once its fingerprint is right.
  */
-export async function ensureModelFile(file: string): Promise<void> {
-  const signal = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS);
-  let expected: number | undefined;
-  try {
-    const head = await fetch(MODEL_URL, { method: "HEAD", signal });
-    const length = Number(head.headers.get("content-length"));
-    if (head.ok && length > 0) expected = length;
-  } catch {
-    // Offline: an existing file is trusted below, otherwise the download fails with a clear error.
-  }
-
-  const size = fs.existsSync(file) ? fs.statSync(file).size : -1;
-  if (size > 0 && (expected === undefined || size === expected)) return;
+export async function ensureModelFile(file: string, model = MODEL): Promise<void> {
+  if (fs.existsSync(file) && (await sha256(file)) === model.sha256) return;
 
   const part = `${file}.part`;
   await fs.promises.mkdir(path.dirname(file), { recursive: true });
   try {
-    const res = await fetch(MODEL_URL, { signal });
+    const res = await fetch(model.url, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!res.ok || !res.body) {
       throw new Error(`Voice model download failed (HTTP ${res.status}).`);
     }
     await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(part));
-    if (expected !== undefined && fs.statSync(part).size !== expected) {
-      throw new Error("Voice model download was incomplete.");
+    if ((await sha256(part)) !== model.sha256) {
+      throw new Error("The downloaded voice model is not the expected file.");
     }
     await fs.promises.rename(part, file);
   } catch (err) {

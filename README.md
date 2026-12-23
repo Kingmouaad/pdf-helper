@@ -226,7 +226,7 @@ quizzes, diagram layout and the library chat, selection and sentence extraction,
 
 ## Tech stack
 
-Electron 41 · React 19 · TypeScript 6 · Tailwind CSS 4 · Vite 8 · Vitest 4 · pdf.js (`pdfjs-dist`) · `kokoro-js` ·
+Electron 45 · React 19 · TypeScript 6 · Tailwind CSS 4 · Vite 8 · Vitest 4 · pdf.js (`pdfjs-dist`) · `kokoro-js` ·
 `wink-lemmatizer` · `node:sqlite` · Noto Naskh Arabic (bundled for Arabic export and UI).
 
 ## Next steps

@@ -54,8 +54,17 @@ function pdfjsAssetsPlugin(): Plugin {
   };
 }
 
+/** `npm run dev` puts small scripts inside the page. The built app has none, so there index.html forbids them. */
+function devInlineScripts(): Plugin {
+  return {
+    name: "dev-inline-scripts",
+    apply: "serve",
+    transformIndexHtml: (html) => html.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'"),
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), pdfjsAssetsPlugin()],
+  plugins: [react(), tailwindcss(), pdfjsAssetsPlugin(), devInlineScripts()],
   base: "./",
   resolve: {
     // The legacy build brings Math.sumPrecise, which Electron 41 lacks. Without it, many fonts
