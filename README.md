@@ -13,6 +13,13 @@ except the lookups that are online by nature (see [Privacy & network use](#priva
 </p>
 <p align="center"><sub>Screenshots use demo data.</sub></p>
 
+## Download
+
+**[Download for Windows](https://github.com/Kingmouaad/pdf-helper/releases/latest/download/PDF-Vocabulary-Reader-Setup.exe)** (always the latest version)
+
+The installer is not signed, so Windows SmartScreen may warn: choose *More info*, then *Run anyway*.
+The app updates itself: it downloads new versions in the background and offers to restart.
+
 ## Features
 
 | Area | What it does |
@@ -49,9 +56,22 @@ npm run dev      # Vite dev server + Electron with hot reload
 | `npm run pack` | `build`, then packages an unpacked Windows app into `release/win-unpacked/` (run `PDF Vocabulary Reader.exe`). Quick way to test the real desktop build. |
 | `npm run dist` | `build`, then creates the Windows installer (NSIS) in `release/`. |
 | `npm run try` | `build`, then starts the app on a **copy** of your data, so testing cannot change your real words. |
+| `npm run release` | Raises the version (0.1.0 -> 0.1.1), commits it and pushes. GitHub then publishes it to all users. |
 | `npm test` | Runs the Vitest suite (`tests/`). |
 
 The installer is unsigned and is not known to Microsoft, so Windows SmartScreen will warn on first run.
+
+### Publishing an update
+
+1. Commit your changes.
+2. Run `npm run release`.
+
+[`release.yml`](.github/workflows/release.yml) runs the tests on every push to `main`. When the version in
+`package.json` has no release yet, it also builds the installer and publishes it. Pushing without raising the version
+does not reach users.
+
+New to desktop apps? [docs/DESKTOP_APPS.md](docs/DESKTOP_APPS.md) explains how they work, with this app as the example.
+
 Planned work is in [docs/README.md](docs/README.md) (learning features) and [docs/ROADMAP.md](docs/ROADMAP.md) (everything else).
 
 ## Using the app
@@ -102,6 +122,7 @@ written to the JSON config.
 | Reading, saving, exporting, pronunciation | No | The Kokoro voice model (~80 MB) is downloaded once on first use, then cached. |
 | Dictionary | Yes | `api.dictionaryapi.dev` receives the looked-up word. |
 | Wikipedia translation | Yes | Wikipedia / `translate.wmcloud.org` receive the selected text. |
+| Update check | Yes | At startup the installed app asks GitHub for a newer version and downloads it. |
 | AI explain / chat | Local or cloud | With a **cloud** provider, the selection and page snippets are sent to that provider. The library chat sends book names, chapter titles and the start of each book. Use a local provider to keep text on your machine. |
 
 Your PDFs are read locally and never uploaded by the app.
@@ -133,6 +154,7 @@ Standard Electron split. The renderer is sandboxed (`contextIsolation: true`, `n
 ```
 electron/             Main process
   main.ts             Window, menu, all IPC handlers
+  updater.ts          Installs new GitHub releases
   preload.ts          Typed bridge exposed as window.pdfReaderAPI
   stateStore.ts       Per-book reading position (JSON, atomic writes, in-memory cache)
   vocab/              SQLite word repository (node:sqlite)
@@ -206,9 +228,8 @@ Electron 41 · React 19 · TypeScript 6 · Tailwind CSS 4 · Vite 8 · Vitest 4 
 
 ## Next steps
 
-- Add code signing and auto-update.
+- Add code signing.
 - Add a `LICENSE` file (`package.json` declares ISC).
-- Add continuous integration to run `npm run build` and `npm test` on every push.
 
 ## License
 

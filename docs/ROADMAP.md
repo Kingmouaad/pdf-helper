@@ -28,8 +28,7 @@ Ordered by expected value. None of these is started.
 | 4 | Trim `pdf_viewer.css` (165 KB) and drop the duplicate `woff` fonts | Smaller bundle; `woff2` is all that is downloaded. | S |
 | 5 | SQLite FTS5 index for vocabulary search | `LIKE` over six columns is fine to ~10k words, not beyond. | M |
 | 6 | Render only the visible pages' text layers at low zoom | Less DOM on long books. | M |
-| 7 | Code signing + auto-update (`electron-updater`) | Removes the SmartScreen warning, ships fixes. | M |
-| 8 | CI: `npm run build` + `npm test` on every push | Catches regressions before they reach `main`. | S |
+| 7 | Code signing | Removes the SmartScreen warning. | M |
 
 ## 3. Proposal: many PDFs open at once (Notion-style tabs)
 
@@ -153,7 +152,7 @@ Why this fits: the strip adds multi-document work without a second window; the t
 3. Command palette (`Ctrl+K`). **Done.**
 4. Vocabulary review and Anki export. **Done** in a first version: a daily review with a schedule, and a CSV for Anki.
 5. Peek / split view.
-6. Packaging polish: signing, auto-update, CI.
+6. Packaging polish: signing.
 
 ## 7. Risks and open questions
 

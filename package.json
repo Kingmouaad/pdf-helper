@@ -10,8 +10,9 @@
     "start": "npm run build && electron .",
     "try": "npm run build && node scripts/try.cjs",
     "pack": "npm run build && electron-builder --dir",
-    "dist": "npm run build && electron-builder",
-    "test": "vitest run tests"
+    "dist": "npm run build && electron-builder --publish never",
+    "test": "vitest run tests",
+    "release": "npm version patch && git push"
   },
   "build": {
     "appId": "com.pdfvocabreader.app",
@@ -39,7 +40,13 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "PDF-Vocabulary-Reader-Setup.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Kingmouaad",
+      "repo": "pdf-helper"
     }
   },
   "keywords": [],
@@ -48,6 +55,7 @@
   "type": "commonjs",
   "dependencies": {
     "@fontsource/noto-naskh-arabic": "^5.3.1",
+    "electron-updater": "^6.8.11",
     "kokoro-js": "^1.2.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.2.4",

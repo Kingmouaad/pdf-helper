@@ -21,6 +21,7 @@ import { WikipediaTranslatorProvider } from "./dictionary/wikipediaProvider";
 import { PdfExporter } from "./export/exporter";
 import { ReadingStateStore } from "./stateStore";
 import { TtsClient } from "./tts/ttsClient";
+import { startAutoUpdate } from "./updater";
 import { SqliteWordRepository } from "./vocab/sqliteWordRepository";
 
 /** The window buttons sit inside the app's own toolbar (52px), or a slim bar in focus mode. */
@@ -444,6 +445,7 @@ void app.whenReady().then(() => {
   registerIpcHandlers();
   buildAppMenu();
   createWindow();
+  startAutoUpdate(() => mainWindow);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
