@@ -30,6 +30,7 @@ import { PdfViewer } from "./components/PdfViewer";
 import { PAGE_THEMES, ReaderDock, type PageTheme } from "./components/ReaderDock";
 import { autoSoundOn, SelectionPopup } from "./components/SelectionPopup";
 import { Toolbar } from "./components/Toolbar";
+import { UpdateCard } from "./components/UpdateCard";
 import { VocabularyDrawer } from "./components/VocabularyDrawer";
 import { WelcomeScreen } from "./components/WelcomeScreen";
 import { getTtsStatus, initPreferredVoice, prefetchKokoroModel } from "./audio/kokoroTts";
@@ -633,6 +634,8 @@ export const App: React.FC = () => {
         theme={theme}
         onToggleTheme={toggleTheme}
       />
+
+      <UpdateCard />
 
       {isLoading ? (
         <div className="flex min-h-0 flex-auto flex-col items-center gap-6 overflow-hidden bg-viewer pt-8 text-[15px] text-muted" role="status">

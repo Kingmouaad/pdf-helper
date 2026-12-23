@@ -364,10 +364,22 @@ export interface SaveProviderInput {
 
 export type Theme = "dark" | "light";
 
+/** A newer version, on its way or waiting to be installed. */
+export interface UpdateState {
+  version: string;
+  /** How much is downloaded, 0 to 100. */
+  percent: number;
+  ready: boolean;
+}
+
 export interface PdfReaderAPI {
   /** Smaller window buttons, for focus mode. */
   setSlimTitleBar: (slim: boolean) => Promise<void>;
   setTheme: (theme: Theme) => Promise<void>;
+  /** null: the download failed, there is nothing to show. */
+  onUpdateState: (callback: (state: UpdateState | null) => void) => () => void;
+  /** Closes the app, installs the update and opens the app again. */
+  installUpdate: () => Promise<void>;
   // Milestone 1: PDF & reading state
   openPdfDialog: () => Promise<OpenedPdf | null>;
   openPdfPath: (filePath: string) => Promise<OpenedPdf | null>;

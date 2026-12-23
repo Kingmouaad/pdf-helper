@@ -13,12 +13,21 @@ import type {
   SaveProviderInput,
   SavedWord,
   Theme,
+  UpdateState,
   WordFilter,
 } from "../src/shared/types";
 
 const api: PdfReaderAPI = {
   setSlimTitleBar: (slim: boolean) => ipcRenderer.invoke("window:slim-title-bar", slim),
   setTheme: (theme: Theme) => ipcRenderer.invoke("window:set-theme", theme),
+  onUpdateState: (callback: (state: UpdateState | null) => void) => {
+    const listener = (_e: Electron.IpcRendererEvent, state: UpdateState | null) => callback(state);
+    ipcRenderer.on("update:state", listener);
+    return () => {
+      ipcRenderer.removeListener("update:state", listener);
+    };
+  },
+  installUpdate: () => ipcRenderer.invoke("update:install"),
   openPdfDialog: () => ipcRenderer.invoke("pdf:open-dialog"),
   openPdfPath: (filePath: string) => ipcRenderer.invoke("pdf:open-path", filePath),
   getReadingState: () => ipcRenderer.invoke("state:get"),

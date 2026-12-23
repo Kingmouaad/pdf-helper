@@ -1,31 +1,35 @@
-import { app, dialog, type BrowserWindow } from "electron";
+import { app, ipcMain, type BrowserWindow } from "electron";
 import { autoUpdater } from "electron-updater";
+import type { UpdateState } from "../src/shared/types";
 
 /**
  * Looks for a newer GitHub release soon after startup and downloads it in the background.
- * "Later" is safe: the update is then installed when the app is closed.
+ * The page shows how far it is (src/components/UpdateCard.tsx). "Later" there is safe: the update is then
+ * installed when the app is closed.
  */
 export function startAutoUpdate(getWindow: () => BrowserWindow | null): void {
   if (!app.isPackaged) return;
 
+  let state: UpdateState | null = null;
+  const show = (next: UpdateState | null) => {
+    state = next;
+    getWindow()?.webContents.send("update:state", state);
+  };
+
+  autoUpdater.on("update-available", ({ version }) => show({ version, percent: 0, ready: false }));
+  autoUpdater.on("download-progress", (progress) => {
+    const percent = Math.floor(progress.percent);
+    if (state && !state.ready && percent > state.percent) show({ ...state, percent });
+  });
+  autoUpdater.on("update-downloaded", ({ version }) => show({ version, percent: 100, ready: true }));
   autoUpdater.on("error", (error) => {
     // Offline or GitHub unreachable: the next start tries again.
-    console.warn("Update check failed:", error.message);
+    console.warn("Update failed:", error.message);
+    if (state && !state.ready) show(null);
   });
 
-  autoUpdater.on("update-downloaded", async ({ version }) => {
-    const window = getWindow();
-    if (!window) return;
-    const { response } = await dialog.showMessageBox(window, {
-      type: "info",
-      message: `Version ${version} is ready to install.`,
-      detail:
-        "Restart now: the app closes, and opens again by itself in about half a minute. Or keep reading, and it will be installed when you close the app. Your books and words do not change.",
-      buttons: ["Restart now", "Later"],
-      defaultId: 0,
-      cancelId: 1,
-    });
-    if (response === 0) autoUpdater.quitAndInstall(true, true);
+  ipcMain.handle("update:install", () => {
+    if (state?.ready) autoUpdater.quitAndInstall(true, true);
   });
 
   // The "error" event above already reports a failed check.

@@ -231,8 +231,12 @@ TypeScript + React ──(tsc, vite)──► dist/  and  dist-electron/
 - **asar** is one file, `resources/app.asar`, that holds our code. It works like a zip and is read-only.
 - **Native modules** contain compiled code (`.node` and `.dll` files). Windows cannot load a DLL from inside an asar,
   so the voice engine is listed in `asarUnpack` and stays outside.
-- **NSIS** makes the installer: it copies the files, creates the shortcuts and adds an uninstaller. Its colours and pages are in
-  `build/installer.nsh`, its picture is `build/installerSidebar.bmp`.
+- **NSIS** makes the installer: it copies the files, creates the shortcuts and adds an uninstaller. Its pages are in
+  `build/installer.nsh`: Welcome (with Options), Installing, Ready. NSIS can only draw plain Windows controls, so the
+  buttons are pictures and the book is a small silent movie that Windows plays by itself, even while files are copied.
+  `python build/installer/art.py` draws both again. The uninstaller has the same look, from the same file. It removes only
+  the app's folder: saved words and reading positions are in `userData`, so they stay. Automatic updates run both with
+  `/S` (silent), without any page.
 
 **Why the `.exe` is not changed.** Normally electron-builder writes the app's name and icon into Electron's `.exe`. That makes
 a file no antivirus has ever seen, in every release. On a PC with Avast, the first start then waited about **45 seconds**
@@ -274,7 +278,8 @@ Then the installed app updates itself (`electron/updater.ts`):
 1. Soon after startup it reads `latest.yml` from GitHub.
 2. If that version is higher than its own, it downloads the installer in the background.
 3. It compares the checksum, to be sure the file is complete and correct.
-4. It asks: **Restart now** or **Later**. With "Later", it installs when you close the app.
+4. A card above the page (`src/components/UpdateCard.tsx`) shows the download, and then asks: **Restart now** or **Later**.
+   With "Later", it installs when you close the app. The card stays hidden in focus mode.
 
 To send an update to all users: commit your changes, then run `npm run release`.
 
